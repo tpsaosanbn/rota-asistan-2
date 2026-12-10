@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/rota_emerald</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">@color/rota_cyan</item>
+        <item name="android:colorBackground">@color/rota_bg</item>
+        <item name="colorSurface">@color/rota_surface</item>
+        <item name="android:statusBarColor">@color/rota_bg</item>
+        <item name="android:navigationBarColor">@color/rota_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

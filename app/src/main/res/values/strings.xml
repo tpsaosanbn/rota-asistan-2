@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Rota Asistan</string>
+    <string name="accessibility_service_desc">Rota AI\'ın açık olan uygulama ve oyunlarda senin verdiğin komutlarla dokunma, yazma ve kaydırma yapmasını sağlar.</string>
+</resources>

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <group android:checkableBehavior="single">
+        <item
+            android:id="@+id/nav_home"
+            android:icon="@android:drawable/ic_btn_speak_now"
+            android:title="Yapay Zeka (Ana Sayfa)" />
+        <item
+            android:id="@+id/nav_plans"
+            android:icon="@android:drawable/ic_menu_my_calendar"
+            android:title="Planlarım &amp; Hatırlatıcılar" />
+        <item
+            android:id="@+id/nav_chats"
+            android:icon="@android:drawable/ic_menu_recent_history"
+            android:title="Sohbetler" />
+        <item
+            android:id="@+id/nav_apps"
+            android:icon="@android:drawable/ic_menu_compass"
+            android:title="Uygulamalar &amp; Oyunlar" />
+    </group>
+    <item android:title="Akıllı Sistem">
+        <menu>
+            <item
+                android:id="@+id/nav_new_chat"
+                android:icon="@android:drawable/ic_menu_add"
+                android:title="Yeni Sohbet Başlat" />
+            <item
+                android:id="@+id/nav_wake"
+                android:icon="@android:drawable/ic_lock_idle_lock"
+                android:title="Hey Rota · Kilit Ekranı Dinleme" />
+            <item
+                android:id="@+id/nav_accessibility"
+                android:icon="@android:drawable/ic_menu_manage"
+                android:title="Uygulama İçi Kontrol (Erişilebilirlik)" />
+            <item
+                android:id="@+id/nav_settings"
+                android:icon="@android:drawable/ic_menu_preferences"
+                android:title="AI &amp; Bağlantı Ayarları" />
+        </menu>
+    </item>
+</menu>

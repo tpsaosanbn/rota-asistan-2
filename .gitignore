@@ -1,0 +1,14 @@
+.gradle/
+local.properties
+app/build/
+build/
+*.iml
+.idea/
+.DS_Store
+captures/
+*.jks
+*.keystore
+!debug.keystore
+*.apk
+Rota-Asistan-2.0-Kaynak.zip
+
