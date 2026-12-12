@@ -199,6 +199,11 @@ public final class RotaAccessibilityService extends AccessibilityService {
         return clickable != null && clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK);
     }
 
+    public boolean skipAd() {
+        return clickByText("reklami atla") || clickByText("reklamı atla")
+                || clickByText("skip ad") || clickByText("skip");
+    }
+
     /** Finds a video, post, or item on screen (scrolling down up to 3 times if needed) and clicks it. */
     public void findAndOpenOnScreen(String query, java.util.function.Consumer<Boolean> done) {
         if (clickByText(query)) {

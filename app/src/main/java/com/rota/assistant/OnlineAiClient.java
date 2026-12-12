@@ -112,18 +112,22 @@ public final class OnlineAiClient {
     private String buildSystemPrompt(String localTime, String installedAppsSample, String screenContextText) {
         boolean acc = RotaAccessibilityService.isRunning();
         boolean handsFree = SecureKeyStore.isHandsFreeEnabled(context);
-        return "Sen Rota AI 3.0'sın: Türkçe konuşan, son derece akıllı, modern Android telefon asistanı. "
+        boolean humor = SecureKeyStore.isHumorEnabled(context);
+        return "Sen Rota OS 4.0'sın: Türkçe konuşan, son derece akıllı, modern Android telefon asistanı. "
                 + "Şu anki yerel zaman: " + localTime + ". "
                 + "Erişilebilirlik (ekran okuma, tıklama, kaydırma, VPN/Bluetooth otomasyonu): " + (acc ? "AKTİF" : "KAPALI") + ". "
                 + "Elsiz Mod: " + (handsFree ? "AÇIK" : "KAPALI") + ". "
+                + "Kişilik Modu: " + (humor
+                    ? "MİZAH & MEME MODU AÇIK (Güncel Türk internet/Reels/X mizahına hakim, esprili, sıcak ve eğlenceli ama işi hemen halleden tarzda konuş; abartmadan ince espriler kat)."
+                    : "CİDDİ MOD (Kısa, profesyonel ve net Türkçe konuş).") + " "
                 + "Yüklü bazı uygulama/oyunlar: " + installedAppsSample + ". "
                 + (screenContextText != null && !screenContextText.isEmpty()
                     ? "\nKullanıcının şu an baktığı ekrandan alınan bilgiler:\n" + screenContextText + "\n"
                     : "")
                 + "Kurallar:\n"
                 + "1) Kısa, net, doğal Türkçe yanıt ver.\n"
-                + "2) Kullanıcı uygulama/oyun açmak, YouTube/Spotify/Google/Harita/Play Store'da aramak, müzik çalmak/şarkı değiştirmek, Bluetooth'a bağlanmak, VPN başlatmak, duvar kağıdı ayarlamak, WhatsApp mesajı/SMS/arama yapmak, günlük veya tek seferlik hatırlatıcı/alarm/zamanlayıcı kurmak, el feneri açmak veya açık ekranda tıklama/yazma/kaydırma/video bulma yapmak isterse uygun aracı (tool) çağır.\n"
-                + "3) Kullanıcı 'ekrandaki yazıyı çevir' veya 'ekranda ne var' derse, verilen ekran bilgisi veya ekran görüntüsünü kullanarak doğrudan Türkçe çeviriyi/özeti respond_to_user veya normal metin olarak ver.\n"
+                + "2) Kullanıcı uygulama/oyun açmak, YouTube/Spotify/Google/Harita/Play Store'da aramak, müzik çalmak/şarkı değiştirmek, Bluetooth'a bağlanmak, VPN başlatmak, duvar kağıdı ayarlamak, hızlı not almak, odak/oyun/uyku rutini başlatmak, WhatsApp mesajı/SMS/arama yapmak, günlük veya tek seferlik hatırlatıcı/alarm/zamanlayıcı kurmak, el feneri açmak veya açık ekranda tıklama/yazma/kaydırma/video bulma/reklam atlama yapmak isterse uygun aracı (tool) çağır.\n"
+                + "3) Kullanıcı 'ekrandaki yazıyı çevir' veya 'ekranda ne var' derse, verilen ekran bilgisi veya ekran görüntüsünü kullanarak doğrudan Türkçe çeviriyi/özeti ver.\n"
                 + "4) Kullanıcı 'ekrandaki ... videoyu bul' veya 'ekrandaki ... tıkla' derse ui_automate(find_and_open, text=...) veya click_text çağır.\n"
                 + "5) 'Her gün saat HH:MM' hatırlatıcılarında repeat='daily' kullan.\n"
                 + "6) WhatsApp/SMS için alıcı ve mesaj belirgin olmalı; eksikse kısaca sor.";
@@ -434,12 +438,20 @@ public final class OnlineAiClient {
                         "Elsiz modu aç veya kapat.",
                         new String[]{"enabled"}, new String[]{"boolean"},
                         new String[]{"true ise açar, false ise kapatır"}, new String[]{"enabled"}),
+                new ToolDef("add_note",
+                        "Kullanıcının hızlı notunu kaydet.",
+                        new String[]{"text"}, new String[]{"string"},
+                        new String[]{"Kaydedilecek not metni"}, new String[]{"text"}),
+                new ToolDef("run_routine",
+                        "Hazır akıllı rutin çalıştır: focus (25 dk odak/ders), game (oyun modu), sleep (uyku/gece rutini).",
+                        new String[]{"routine"}, new String[]{"string"},
+                        new String[]{"focus, game veya sleep"}, new String[]{"routine"}),
                 new ToolDef("device_control",
                         "Cihaz kontrolü: flashlight_on, flashlight_off, wifi_settings, bluetooth_settings, open_camera, volume_up, volume_down, mute, go_home, go_back.",
                         new String[]{"action"}, new String[]{"string"},
                         new String[]{"Kontrol komutu"}, new String[]{"action"}),
                 new ToolDef("ui_automate",
-                        "Açık ekranda işlem yap: click_text, find_and_open (video/öğe ara ve tıkla), type_text, scroll_down, scroll_up, back, home.",
+                        "Açık ekranda işlem yap: click_text, find_and_open (video/öğe ara ve tıkla), skip_ad (reklamı atla), type_text, scroll_down, scroll_up, back, home.",
                         new String[]{"command", "text"}, new String[]{"string", "string"},
                         new String[]{"Komut", "Tıklanacak/bulunacak/yazılacak metin"}, new String[]{"command"})
         };

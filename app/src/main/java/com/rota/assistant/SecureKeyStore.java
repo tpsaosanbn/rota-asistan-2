@@ -12,12 +12,16 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
-/** Encrypts API keys with Android Keystore and stores AI, voice, hands-free, and overlay preferences. */
+/** Encrypts API keys with Android Keystore and stores AI, voice, humor, and overlay preferences. */
 public final class SecureKeyStore {
     public static final String PROVIDER_GEMINI = "gemini";
     public static final String PROVIDER_OPENAI = "openai";
     public static final String PROVIDER_GROQ = "groq";
     public static final String PROVIDER_CUSTOM = "custom";
+
+    public static final String MIC_AUTO = "auto";
+    public static final String MIC_ANDROID = "android";
+    public static final String MIC_VOSK = "vosk";
 
     private static final String PREFS = "rota_secure_settings";
     private static final String ENTRY_KEY = "ai_key_v2";
@@ -25,10 +29,12 @@ public final class SecureKeyStore {
     private static final String ENTRY_PROVIDER = "ai_provider";
     private static final String ENTRY_MODEL = "ai_model";
     private static final String ENTRY_CUSTOM_URL = "ai_custom_url";
-    private static final String ENTRY_WAKE_ENABLED = "wake_enabled";
+    private static final String ENTRY_WAKE_ENABLED = "wake_enabled_v4";
     private static final String ENTRY_TTS_ENABLED = "tts_enabled";
     private static final String ENTRY_HANDS_FREE = "hands_free_enabled";
     private static final String ENTRY_FLOATING_ORB = "floating_orb_enabled";
+    private static final String ENTRY_HUMOR_ENABLED = "humor_enabled";
+    private static final String ENTRY_MIC_ENGINE = "mic_engine";
     private static final String ENTRY_WAKE_PHRASES = "wake_phrases";
     private static final String ALIAS = "rota_openai_key_v1";
     private static final String TRANSFORMATION = "AES/GCM/NoPadding";
@@ -158,6 +164,22 @@ public final class SecureKeyStore {
 
     public static void setFloatingOrbEnabled(Context context, boolean enabled) {
         prefs(context).edit().putBoolean(ENTRY_FLOATING_ORB, enabled).apply();
+    }
+
+    public static boolean isHumorEnabled(Context context) {
+        return prefs(context).getBoolean(ENTRY_HUMOR_ENABLED, true);
+    }
+
+    public static void setHumorEnabled(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean(ENTRY_HUMOR_ENABLED, enabled).apply();
+    }
+
+    public static String getMicEngine(Context context) {
+        return prefs(context).getString(ENTRY_MIC_ENGINE, MIC_AUTO);
+    }
+
+    public static void setMicEngine(Context context, String engine) {
+        prefs(context).edit().putString(ENTRY_MIC_ENGINE, engine).apply();
     }
 
     public static String getCustomWakePhrases(Context context) {

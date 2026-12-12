@@ -63,11 +63,32 @@ public final class ActionExecutor {
                 SecureKeyStore.setHandsFreeEnabled(act, enabled);
                 host.onHandsFreeChanged(enabled);
                 host.onAssistantReply(enabled
-                                ? "Elsiz Mod açıldı. Bundan sonra onay gereken işlemlerde sadece 'Evet' veya 'Hayır' demen yeterli."
+                                ? "Elsiz Mod açıldı. Onay gereken işlerde sadece 'Evet' veya 'Hayır' demen yeterli."
                                 : "Elsiz Mod kapatıldı.",
                         "Elsiz Mod", false);
                 break;
             }
+            case "humor_mode": {
+                boolean enabled = args.optBoolean("enabled", true);
+                SecureKeyStore.setHumorEnabled(act, enabled);
+                host.onAssistantReply(enabled
+                                ? "Mizah & Meme Modu açıldı! Hazır ol, laf sokmaya başlıyorum."
+                                : "Ciddi moda geçildi.",
+                        "Kişilik", false);
+                break;
+            }
+            case "add_note": {
+                String text = args.optString("text", "").trim();
+                if (!text.isEmpty()) {
+                    ChatStorage.addNote(act, text);
+                    host.onPlansUpdated();
+                    host.onAssistantReply("Not kaydedildi: \"" + text + "\"", "Notlarım", false);
+                }
+                break;
+            }
+            case "run_routine":
+                handleRoutine(args.optString("routine", "focus"));
+                break;
             case "local_time":
                 host.onAssistantReply("Şu an saat " + new SimpleDateFormat("HH:mm", Locale.forLanguageTag("tr-TR")).format(new Date()) + ".", sourceBadge, false);
                 break;
@@ -90,7 +111,11 @@ public final class ActionExecutor {
                 String appName = args.optString("app_name");
                 String opened = AppLauncherHelper.openApp(act, appName);
                 if (opened != null) {
-                    host.onAssistantReply(opened + " açılıyor.", sourceBadge, false);
+                    String low = AppLauncherHelper.normalize(opened);
+                    boolean game = low.contains("pubg") || low.contains("roblox") || low.contains("brawl")
+                            || low.contains("minecraft") || low.contains("clash") || low.contains("legends");
+                    String msg = game ? MemeEngine.decorate(act, opened + " açılıyor.", "open_game") : opened + " açılıyor.";
+                    host.onAssistantReply(msg, sourceBadge, false);
                 } else {
                     host.onAssistantReply("\"" + appName + "\" adlı yüklü uygulama/oyun bulunamadı.", sourceBadge, false);
                 }
@@ -111,7 +136,9 @@ public final class ActionExecutor {
                 if ("play_song".equals(cmd)) {
                     host.onAssistantReply(AppLauncherHelper.playSong(act, args.optString("song_query")), "Müzik", false);
                 } else {
-                    host.onAssistantReply(AppLauncherHelper.controlMedia(act, cmd), "Müzik", false);
+                    String reply = AppLauncherHelper.controlMedia(act, cmd);
+                    if ("next".equals(cmd)) reply = MemeEngine.decorate(act, reply, "media_next");
+                    host.onAssistantReply(reply, "Müzik", false);
                 }
                 break;
             }
@@ -127,7 +154,8 @@ public final class ActionExecutor {
                 break;
             }
             case "vpn_connect":
-                host.onAssistantReply(AppLauncherHelper.launchAndStartVpn(act, args.optString("app_name", "")), "VPN", false);
+                host.onAssistantReply(MemeEngine.decorate(act,
+                        AppLauncherHelper.launchAndStartVpn(act, args.optString("app_name", "")), "vpn"), "VPN", false);
                 break;
             case "set_wallpaper":
                 handleWallpaper(args.optString("source", "gallery"), args.optString("theme", ""));
@@ -149,7 +177,8 @@ public final class ActionExecutor {
                 int m = args.optInt("minute", 0);
                 String label = args.optString("label", "Rota Alarmı");
                 if (AppLauncherHelper.setAlarm(act, h, m, label)) {
-                    host.onAssistantReply(String.format(Locale.US, "Saat %02d:%02d için alarm kuruldu.", h, m), sourceBadge, false);
+                    String msg = String.format(Locale.US, "Saat %02d:%02d için alarm kuruldu.", h, m);
+                    host.onAssistantReply(MemeEngine.decorate(act, msg, "alarm"), sourceBadge, false);
                 } else {
                     host.onAssistantReply("Saat uygulamasına alarm gönderilemedi.", sourceBadge, false);
                 }
@@ -174,6 +203,30 @@ public final class ActionExecutor {
             default:
                 host.onAssistantReply("Bu işlem desteklenmiyor: " + action, sourceBadge, false);
         }
+    }
+
+    private void handleRoutine(String routine) {
+        Activity act = host.getActivity();
+        if ("game".equals(routine)) {
+            if (Settings.canDrawOverlays(act) && !FloatingOrbService.isRunning()) {
+                SecureKeyStore.setFloatingOrbEnabled(act, true);
+                FloatingOrbService.startService(act);
+            }
+            host.onNavigateTab(3);
+            host.onAssistantReply("Oyun Modu hazır! Yüzen küre aktif (izin varsa) ve oyunların listelendi.", "Oyun Rutini", false);
+            return;
+        }
+        if ("sleep".equals(routine)) {
+            AudioManager am = (AudioManager) act.getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) {
+                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0);
+            }
+            host.onAssistantReply("Uyku rutini aktif: Medya sesi kısıldı. İstersen 'Sabah 08:00'a alarm kur' diyebilirsin.", "Uyku Rutini", false);
+            return;
+        }
+        // Focus / Pomodoro 25 min
+        AppLauncherHelper.setTimer(act, 25 * 60, "Rota Odak (25 dk)");
+        host.onAssistantReply(MemeEngine.decorate(act, "Odak Modu başlatıldı: 25 dakikalık sayaç kuruldu.", "focus"), "Odak Rutini", false);
     }
 
     private void handleWallpaper(String source, String theme) {
@@ -229,7 +282,7 @@ public final class ActionExecutor {
         Activity act = host.getActivity();
         switch (cmd) {
             case "flashlight_on":
-                host.onAssistantReply(AppLauncherHelper.setTorch(act, true), badge, false);
+                host.onAssistantReply(MemeEngine.decorate(act, AppLauncherHelper.setTorch(act, true), "flashlight"), badge, false);
                 break;
             case "flashlight_off":
                 host.onAssistantReply(AppLauncherHelper.setTorch(act, false), badge, false);
@@ -297,6 +350,7 @@ public final class ActionExecutor {
         }
         boolean ok = false;
         if ("click_text".equals(cmd)) ok = svc.clickByText(text);
+        else if ("skip_ad".equals(cmd)) ok = svc.skipAd();
         else if ("type_text".equals(cmd)) ok = svc.typeText(text);
         else if ("scroll_down".equals(cmd)) ok = svc.scroll(true);
         else if ("scroll_up".equals(cmd)) ok = svc.scroll(false);

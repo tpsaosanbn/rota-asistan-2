@@ -4,19 +4,19 @@
         <item
             android:id="@+id/nav_home"
             android:icon="@android:drawable/ic_btn_speak_now"
-            android:title="Yapay Zeka (Ana Sayfa)" />
+            android:title="Rota OS (Ana Ekran)" />
         <item
             android:id="@+id/nav_plans"
             android:icon="@android:drawable/ic_menu_my_calendar"
-            android:title="Planlarım &amp; Hatırlatıcılar" />
-        <item
-            android:id="@+id/nav_chats"
-            android:icon="@android:drawable/ic_menu_recent_history"
-            android:title="Sohbetler" />
+            android:title="Planlar &amp; Notlar" />
         <item
             android:id="@+id/nav_apps"
             android:icon="@android:drawable/ic_menu_compass"
             android:title="Uygulamalar &amp; Oyunlar" />
+        <item
+            android:id="@+id/nav_chats"
+            android:icon="@android:drawable/ic_menu_recent_history"
+            android:title="Geçmiş Konuşmalar" />
     </group>
     <item android:title="Akıllı Sistem">
         <menu>

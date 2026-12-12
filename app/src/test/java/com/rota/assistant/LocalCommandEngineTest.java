@@ -81,4 +81,31 @@ public class LocalCommandEngineTest {
         assertEquals("open_app", g1.action);
         assertEquals("pubg", g1.args.optString("app_name"));
     }
+
+    @Test
+    public void parsesNotesRoutinesMathAndMemes() {
+        LocalCommandEngine.ParsedCommand note = LocalCommandEngine.tryParse("Not al: matematik sayfa 42");
+        assertNotNull(note);
+        assertEquals("add_note", note.action);
+        assertEquals("matematik sayfa 42", note.args.optString("text"));
+
+        LocalCommandEngine.ParsedCommand focus = LocalCommandEngine.tryParse("Odak modu aç");
+        assertNotNull(focus);
+        assertEquals("run_routine", focus.action);
+        assertEquals("focus", focus.args.optString("routine"));
+
+        LocalCommandEngine.ParsedCommand math = LocalCommandEngine.tryParse("250 çarpı 4 kaç eder");
+        assertNotNull(math);
+        assertEquals("respond_to_user", math.action);
+        assertTrue(math.args.optString("message").contains("1000"));
+
+        LocalCommandEngine.ParsedCommand coin = LocalCommandEngine.tryParse("Yazı tura at");
+        assertNotNull(coin);
+        assertEquals("respond_to_user", coin.action);
+
+        LocalCommandEngine.ParsedCommand skip = LocalCommandEngine.tryParse("Reklamı atla");
+        assertNotNull(skip);
+        assertEquals("ui_automate", skip.action);
+        assertEquals("skip_ad", skip.args.optString("command"));
+    }
 }

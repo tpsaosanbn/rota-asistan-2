@@ -11,12 +11,8 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.ContactsContract;
-import android.speech.RecognitionListener;
-import android.speech.RecognizerIntent;
-import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
-import android.view.View;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
@@ -33,10 +29,9 @@ import java.util.Locale;
 
 /**
  * Gemini-style translucent floating assistant sheet over any foreground app or lock screen.
- * Captures foreground screen text + API 30+ screenshot for screen translation, video finding, and automation.
+ * Uses VoiceInputManager (with automatic offline Vosk fallback) and tears down mic immediately after command.
  */
 public class AssistOverlayActivity extends AppCompatActivity implements ActionExecutor.Host {
-    private static final int REQ_VOICE_INTENT = 201;
     private static final int REQ_CONTACT_PICK = 202;
     private static final int REQ_PERMISSIONS = 203;
     private static final int REQ_GALLERY_PICK = 204;
@@ -48,13 +43,12 @@ public class AssistOverlayActivity extends AppCompatActivity implements ActionEx
 
     private OnlineAiClient aiClient;
     private ActionExecutor executor;
+    private VoiceInputManager voiceManager;
     private TextToSpeech tts;
-    private SpeechRecognizer recognizer;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private boolean awaitingYesNo = false;
     private Runnable pendingYesAction, pendingNoAction;
-    private boolean voiceListening = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -64,12 +58,13 @@ public class AssistOverlayActivity extends AppCompatActivity implements ActionEx
 
         aiClient = new OnlineAiClient(this);
         executor = new ActionExecutor(this);
+        initVoiceManager();
         initTts();
         bindViews();
         updateScreenBadge();
 
         if (getIntent() != null && getIntent().getBooleanExtra(WakeWordService.EXTRA_WAKE_TRIGGERED, false)) {
-            handler.postDelayed(this::startVoiceCapture, 350);
+            handler.postDelayed(this::startVoiceCapture, 250);
         }
     }
 
@@ -88,6 +83,31 @@ public class AssistOverlayActivity extends AppCompatActivity implements ActionEx
         }
     }
 
+    private void initVoiceManager() {
+        voiceManager = new VoiceInputManager(this, new VoiceInputManager.Listener() {
+            @Override public void onListeningStarted() {
+                orb.setMode(AiOrbView.MODE_LISTENING);
+                txtTitle.setText(awaitingYesNo ? "Evet mi Hayır mı? Dinliyorum…" : "Dinliyorum… Konuş!");
+            }
+            @Override public void onPartialText(String text) {
+                txtResponse.setText("\"" + text + "\"");
+            }
+            @Override public void onRms(float rmsDb) {
+                orb.setVoiceEnergy(rmsDb);
+            }
+            @Override public void onFinalText(String text) {
+                orb.setMode(AiOrbView.MODE_IDLE);
+                txtTitle.setText("Rota OS");
+                handleUserText(text);
+            }
+            @Override public void onError(String message) {
+                orb.setMode(AiOrbView.MODE_IDLE);
+                txtTitle.setText("Rota OS");
+                txtResponse.setText(message);
+            }
+        });
+    }
+
     private void bindViews() {
         orb = findViewById(R.id.ov_orb);
         txtTitle = findViewById(R.id.ov_title);
@@ -102,6 +122,7 @@ public class AssistOverlayActivity extends AppCompatActivity implements ActionEx
             startActivity(new Intent(this, MainActivity.class));
             finish();
         });
+        orb.setOnClickListener(v -> startVoiceCapture());
         findViewById(R.id.ov_mic).setOnClickListener(v -> startVoiceCapture());
         findViewById(R.id.ov_send).setOnClickListener(v -> submitInput());
         input.setOnEditorActionListener((v, actionId, event) -> {
@@ -115,9 +136,10 @@ public class AssistOverlayActivity extends AppCompatActivity implements ActionEx
         String[][] chips = {
                 {"🌐 Yazıyı Çevir", "Ekrandaki yazıyı Türkçeye çevir"},
                 {"👀 Ekranda Ne Var?", "Bu ekranda ne var özetle"},
-                {"⏭ Şarkıyı Değiştir", "Şarkıyı değiştir"},
+                {"⏭ Reklamı Atla", "Reklamı atla"},
+                {"🎵 Şarkıyı Değiştir", "Şarkıyı değiştir"},
                 {"🛡 VPN Başlat", "VPN'e gir ve başlat"},
-                {"🖼 Ekranı Duvar Kağıdı Yap", "Ekrandakini duvar kağıdım yap"}
+                {"🖼 Duvar Kağıdı", "Ekrandakini duvar kağıdım yap"}
         };
         float d = getResources().getDisplayMetrics().density;
         for (String[] c : chips) {
@@ -125,7 +147,7 @@ public class AssistOverlayActivity extends AppCompatActivity implements ActionEx
             tv.setText(c[0]);
             tv.setTextSize(11);
             tv.setTextColor(0xFFF8FAFC);
-            tv.setBackgroundResource(R.drawable.bg_card_surface);
+            tv.setBackgroundResource(R.drawable.bg_bento_card);
             tv.setPadding((int) (11 * d), (int) (7 * d), (int) (11 * d), (int) (7 * d));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
             lp.rightMargin = (int) (7 * d);
@@ -143,7 +165,7 @@ public class AssistOverlayActivity extends AppCompatActivity implements ActionEx
         } else if (!ctx.isEmpty()) {
             txtScreenBadge.setText("Ekran Metni Algılandı ✅");
         } else if (RotaAccessibilityService.isRunning()) {
-            txtScreenBadge.setText("Ekran Okumaya Hazır ✅");
+            txtScreenBadge.setText("Ekran Okuma Hazır ✅");
         } else {
             txtScreenBadge.setText("Ekran Okuma için Erişilebilirlik izni açılabilir");
         }
@@ -200,27 +222,27 @@ public class AssistOverlayActivity extends AppCompatActivity implements ActionEx
 
         LocalCommandEngine.ParsedCommand local = LocalCommandEngine.tryParse(text);
         if (local != null) {
-            executor.dispatch(local.action, local.args, "Yerel Komut");
+            executor.dispatch(local.action, local.args, "Yerel Motor");
             return;
         }
 
         if (!SecureKeyStore.hasAiConfigured(this)) {
-            onAssistantReply("Ekranı çevirmek veya serbest yapay zekâ kullanmak için Tam Ekran > Ayarlar'dan ücretsiz Gemini veya Groq anahtarı ekleyebilirsin.", "Kurulum", false);
+            onAssistantReply("Ekranı çevirmek veya yapay zekâya serbest soru sormak için Tam Ekran > Ayarlar'dan ücretsiz Gemini veya Groq anahtarı ekleyebilirsin.", "Kurulum", false);
             return;
         }
 
         orb.setMode(AiOrbView.MODE_THINKING);
-        txtTitle.setText("Rota AI · Düşünüyor…");
+        txtTitle.setText("Rota OS · Düşünüyor…");
         txtResponse.setText("Ekran inceleniyor ve yanıt hazırlanıyor…");
 
         String nowStr = new SimpleDateFormat("yyyy-MM-dd HH:mm Z (EEEE)", Locale.forLanguageTag("tr-TR")).format(new Date());
-        List<ChatStorage.Message> singleTurn = new ArrayList<>(session.messages);
+        List<ChatStorage.Message> turn = new ArrayList<>(session.messages);
         String screenCtx = RotaAccessibilityService.getLastScreenContextText();
         String screenImg = RotaAccessibilityService.getLastScreenshotBase64();
 
-        aiClient.ask(singleTurn, nowStr, "", screenCtx, screenImg, res -> runOnUiThread(() -> {
+        aiClient.ask(turn, nowStr, "", screenCtx, screenImg, res -> runOnUiThread(() -> {
             orb.setMode(AiOrbView.MODE_IDLE);
-            txtTitle.setText("Rota AI");
+            txtTitle.setText("Rota OS");
             if (!res.action.isEmpty()) {
                 try {
                     executor.dispatch(res.action, new JSONObject(res.arguments), SecureKeyStore.providerDisplayName(this));
@@ -239,64 +261,13 @@ public class AssistOverlayActivity extends AppCompatActivity implements ActionEx
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_PERMISSIONS);
             return;
         }
-        WakeWordService.pauseListening(this);
-        voiceListening = true;
-
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            try {
-                Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR");
-                startActivityForResult(i, REQ_VOICE_INTENT);
-            } catch (Exception e) {
-                voiceListening = false;
-            }
+        if (voiceManager.isActive()) {
+            voiceManager.stop();
+            orb.setMode(AiOrbView.MODE_IDLE);
+            txtTitle.setText("Rota OS");
             return;
         }
-
-        try {
-            if (recognizer != null) recognizer.destroy();
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this);
-            recognizer.setRecognitionListener(new RecognitionListener() {
-                @Override public void onReadyForSpeech(Bundle params) {
-                    orb.setMode(AiOrbView.MODE_LISTENING);
-                    txtTitle.setText(awaitingYesNo ? "Evet mi Hayır mı? Dinliyorum…" : "Dinliyorum…");
-                }
-                @Override public void onBeginningOfSpeech() {}
-                @Override public void onRmsChanged(float rmsdB) { orb.setVoiceEnergy(rmsdB); }
-                @Override public void onBufferReceived(byte[] buffer) {}
-                @Override public void onEndOfSpeech() { orb.setMode(AiOrbView.MODE_THINKING); }
-                @Override public void onError(int error) {
-                    voiceListening = false;
-                    orb.setMode(AiOrbView.MODE_IDLE);
-                    txtTitle.setText("Rota AI");
-                }
-                @Override public void onResults(Bundle results) {
-                    voiceListening = false;
-                    orb.setMode(AiOrbView.MODE_IDLE);
-                    txtTitle.setText("Rota AI");
-                    ArrayList<String> list = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    if (list != null && !list.isEmpty()) {
-                        handleUserText(list.get(0));
-                    }
-                }
-                @Override public void onPartialResults(Bundle partialResults) {
-                    ArrayList<String> list = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    if (list != null && !list.isEmpty()) {
-                        txtResponse.setText("\"" + list.get(0) + "\"");
-                    }
-                }
-                @Override public void onEvent(int eventType, Bundle params) {}
-            });
-            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
-                    .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-            recognizer.startListening(intent);
-        } catch (Exception e) {
-            voiceListening = false;
-            orb.setMode(AiOrbView.MODE_IDLE);
-        }
+        voiceManager.start();
     }
 
     @Override public Activity getActivity() { return this; }
@@ -339,14 +310,6 @@ public class AssistOverlayActivity extends AppCompatActivity implements ActionEx
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_VOICE_INTENT) {
-            voiceListening = false;
-            if (resultCode == RESULT_OK && data != null) {
-                ArrayList<String> res = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-                if (res != null && !res.isEmpty()) handleUserText(res.get(0));
-            }
-            return;
-        }
         if (requestCode == REQ_CONTACT_PICK && resultCode == RESULT_OK && data != null && data.getData() != null) {
             try (android.database.Cursor cur = getContentResolver().query(data.getData(),
                     new String[]{ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER},
@@ -382,7 +345,8 @@ public class AssistOverlayActivity extends AppCompatActivity implements ActionEx
     @Override
     protected void onPause() {
         super.onPause();
-        if (SecureKeyStore.isWakeEnabled(this) && !voiceListening
+        voiceManager.stop();
+        if (SecureKeyStore.isWakeEnabled(this)
                 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             WakeWordService.resumeListening(this);
         }
@@ -391,7 +355,7 @@ public class AssistOverlayActivity extends AppCompatActivity implements ActionEx
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        voiceManager.destroy();
         if (tts != null) try { tts.shutdown(); } catch (Exception ignored) {}
-        if (recognizer != null) try { recognizer.destroy(); } catch (Exception ignored) {}
     }
 }

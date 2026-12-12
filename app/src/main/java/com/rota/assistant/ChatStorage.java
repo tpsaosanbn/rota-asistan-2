@@ -18,6 +18,7 @@ public final class ChatStorage {
     private static final String KEY_SESSIONS = "chat_sessions";
     private static final String KEY_ACTIVE_ID = "active_session_id";
     private static final String KEY_PLANS = "plans";
+    private static final String KEY_NOTES = "quick_notes";
 
     public static final String REPEAT_ONCE = "once";
     public static final String REPEAT_DAILY = "daily";
@@ -272,6 +273,59 @@ public final class ChatStorage {
                 if (o != null && o.optInt("id") != id) next.put(o);
             }
             prefs(c).edit().putString(KEY_PLANS, next.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    public static final class Note {
+        public final String id;
+        public final String text;
+        public final long createdAt;
+
+        public Note(String id, String text, long createdAt) {
+            this.id = id;
+            this.text = text;
+            this.createdAt = createdAt;
+        }
+    }
+
+    public static List<Note> loadNotes(Context c) {
+        List<Note> out = new ArrayList<>();
+        try {
+            JSONArray arr = new JSONArray(prefs(c).getString(KEY_NOTES, "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                out.add(new Note(o.optString("id"), o.optString("text"), o.optLong("at")));
+            }
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    public static void addNote(Context c, String text) {
+        if (text == null || text.trim().isEmpty()) return;
+        try {
+            JSONArray arr = new JSONArray(prefs(c).getString(KEY_NOTES, "[]"));
+            JSONArray next = new JSONArray();
+            next.put(new JSONObject()
+                    .put("id", UUID.randomUUID().toString())
+                    .put("text", text.trim())
+                    .put("at", System.currentTimeMillis()));
+            for (int i = 0; i < Math.min(arr.length(), 40); i++) {
+                next.put(arr.get(i));
+            }
+            prefs(c).edit().putString(KEY_NOTES, next.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    public static void deleteNote(Context c, String id) {
+        try {
+            JSONArray arr = new JSONArray(prefs(c).getString(KEY_NOTES, "[]"));
+            JSONArray next = new JSONArray();
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o != null && !id.equals(o.optString("id"))) next.put(o);
+            }
+            prefs(c).edit().putString(KEY_NOTES, next.toString()).apply();
         } catch (Exception ignored) {}
     }
 }

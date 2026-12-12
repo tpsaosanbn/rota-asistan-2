@@ -35,7 +35,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Rota AI 2.0"
+                android:text="Rota OS 4.0"
                 android:textColor="@color/rota_text_primary"
                 android:textSize="18sp"
                 android:textStyle="bold" />

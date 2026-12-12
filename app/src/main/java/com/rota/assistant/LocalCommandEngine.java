@@ -40,6 +40,61 @@ public final class LocalCommandEngine {
                 return new ParsedCommand("hands_free_mode", new JSONObject().put("enabled", !off));
             }
 
+            // Humor mode toggle & Meme fun commands
+            if (q.contains("mizah mod") || q.contains("espri mod")) {
+                boolean off = q.contains("kapat") || q.contains("cik");
+                return new ParsedCommand("humor_mode", new JSONObject().put("enabled", !off));
+            }
+            if (q.contains("yazi tura") || q.contains("yazi mi tura mi")) {
+                return new ParsedCommand("respond_to_user", new JSONObject().put("message", MemeEngine.flipCoin()));
+            }
+            Matcher rngM = Pattern.compile("(\\d+)\\s*(?:ile|ve)\\s*(\\d+)\\s*arasi.*sayi").matcher(q);
+            if (rngM.find()) {
+                int a = Integer.parseInt(rngM.group(1));
+                int b = Integer.parseInt(rngM.group(2));
+                return new ParsedCommand("respond_to_user", new JSONObject().put("message", MemeEngine.randomNumber(a, b)));
+            }
+            if (q.contains("saka yap") || q.contains("espri yap") || q.contains("bana moral ver")
+                    || q.equals("gunun sozu") || q.equals("sikildim") || q.contains("bu yol cikmiyor mu")) {
+                String msg = q.contains("gunun sozu") ? MemeEngine.randomTicker() : MemeEngine.randomJokeOrMoral();
+                return new ParsedCommand("respond_to_user", new JSONObject().put("message", msg));
+            }
+
+            // Quick Notes: "Not al: ..." or "Not ekle ..."
+            Matcher noteM = Pattern.compile("^(?:not\\s+al|not\\s+ekle|bunu\\s+not\\s+et)\\s*[:\\-]?\\s+(.+)$").matcher(q);
+            if (noteM.find()) {
+                String noteText = preserveTurkishQuery(trimmed, noteM.group(1).trim());
+                return new ParsedCommand("add_note", new JSONObject().put("text", noteText));
+            }
+            if (q.equals("notlarim") || q.equals("notlari goster")) {
+                return new ParsedCommand("show_plans", new JSONObject());
+            }
+
+            // Smart Routines: Focus, Game, Sleep
+            if (q.contains("odak mod") || q.contains("ders mod") || q.contains("pomodoro")) {
+                return new ParsedCommand("run_routine", new JSONObject().put("routine", "focus"));
+            }
+            if (q.contains("oyun mod")) {
+                return new ParsedCommand("run_routine", new JSONObject().put("routine", "game"));
+            }
+            if (q.contains("uyku rutin") || q.contains("gece mod") || q.equals("iyi geceler rota")) {
+                return new ParsedCommand("run_routine", new JSONObject().put("routine", "sleep"));
+            }
+
+            // Instant offline Math calculator: "250 çarpı 18", "1500 + 350", "1200 bölü 4"
+            String mathRes = tryEvaluateMath(q);
+            if (mathRes != null) {
+                return new ParsedCommand("respond_to_user", new JSONObject().put("message", mathRes));
+            }
+
+            // Skip Ad / Like on active screen
+            if (q.contains("reklami atla") || q.equals("reklam atla")) {
+                return new ParsedCommand("ui_automate", new JSONObject().put("command", "skip_ad"));
+            }
+            if (q.equals("videoyu begen") || q.equals("bunu begen")) {
+                return new ParsedCommand("ui_automate", new JSONObject().put("command", "click_text").put("text", "beğen"));
+            }
+
             // Simple system queries
             if (q.equals("saat kac") || q.equals("saat ne")) {
                 return new ParsedCommand("local_time", new JSONObject());
@@ -317,6 +372,35 @@ public final class LocalCommandEngine {
             }
         }
         return normSlice;
+    }
+
+    private static String tryEvaluateMath(String q) {
+        try {
+            String expr = q.replace("kac eder", "").replace("kac yapar", "").replace("kac", "")
+                    .replace("arti", "+").replace("topla", "+")
+                    .replace("eksi", "-").replace("cikar", "-")
+                    .replace("carpi", "*").replace("kere", "*")
+                    .replace("bolu", "/").replaceAll("\\s+", " ").trim();
+            Matcher m = Pattern.compile("^(-?\\d+(?:[.,]\\d+)?)\\s*([+\\-*/x])\\s*(-?\\d+(?:[.,]\\d+)?)$").matcher(expr);
+            if (!m.find()) return null;
+            double a = Double.parseDouble(m.group(1).replace(',', '.'));
+            String op = m.group(2);
+            double b = Double.parseDouble(m.group(3).replace(',', '.'));
+            double res;
+            if ("+".equals(op)) res = a + b;
+            else if ("-".equals(op)) res = a - b;
+            else if ("*".equals(op) || "x".equals(op)) res = a * b;
+            else if ("/".equals(op)) {
+                if (b == 0) return "Sıfıra bölünmez kral, evreni çökertmeyelim.";
+                res = a / b;
+            } else return null;
+            String formatted = (res == Math.floor(res) && !Double.isInfinite(res))
+                    ? String.valueOf((long) res)
+                    : String.format(Locale.US, "%.2f", res);
+            return "🧮 Sonuç: " + formatted;
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     private static String normalize(String s) {

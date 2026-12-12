@@ -16,7 +16,7 @@
         android:paddingEnd="14dp"
         android:paddingBottom="10dp">
 
-        <!-- TOP BAR -->
+        <!-- TOP CYBER-GLASS BAR -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -27,13 +27,13 @@
                 android:id="@+id/btn_menu"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
-                android:background="@drawable/bg_card_surface"
+                android:background="@drawable/bg_bento_card"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
                 android:text="☰"
                 android:textColor="@color/rota_text_primary"
-                android:textSize="19sp" />
+                android:textSize="18sp" />
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -45,9 +45,10 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Rota AI"
+                    android:letterSpacing="0.06"
+                    android:text="ROTA OS"
                     android:textColor="@color/rota_text_primary"
-                    android:textSize="19sp"
+                    android:textSize="17sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -56,56 +57,56 @@
                     android:layout_height="wrap_content"
                     android:text="●  ÇEVRİMİÇİ"
                     android:textColor="@color/rota_online"
-                    android:textSize="11sp"
+                    android:textSize="10sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
             <TextView
-                android:id="@+id/btn_handsfree_pill"
+                android:id="@+id/btn_humor_pill"
                 android:layout_width="wrap_content"
-                android:layout_height="36dp"
+                android:layout_height="34dp"
                 android:layout_marginEnd="6dp"
-                android:background="@drawable/bg_card_surface"
+                android:background="@drawable/bg_bento_card"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
+                android:paddingStart="9dp"
+                android:paddingEnd="9dp"
+                android:text="😎 Mizah"
+                android:textColor="@color/rota_cyan"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btn_handsfree_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_bento_card"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingStart="9dp"
+                android:paddingEnd="9dp"
                 android:text="🚗 Elsiz"
                 android:textColor="@color/rota_text_secondary"
                 android:textSize="11sp"
                 android:textStyle="bold" />
 
             <TextView
-                android:id="@+id/btn_wake_pill"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/bg_card_surface"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
-                android:text="🎙 Uyandırma"
-                android:textColor="@color/rota_text_secondary"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-
-            <TextView
                 android:id="@+id/btn_settings_top"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
-                android:background="@drawable/bg_card_surface"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="@drawable/bg_bento_card"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
                 android:text="⚙"
                 android:textColor="@color/rota_text_primary"
-                android:textSize="18sp" />
+                android:textSize="17sp" />
         </LinearLayout>
 
-        <!-- TOP QUICK NAVIGATION BAR -->
+        <!-- SEGMENTED NAV BAR -->
         <HorizontalScrollView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -120,47 +121,31 @@
                 <TextView
                     android:id="@+id/tab_ai"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
-                    android:layout_marginEnd="8dp"
-                    android:background="@drawable/bg_composer"
+                    android:layout_height="34dp"
+                    android:layout_marginEnd="7dp"
+                    android:background="@drawable/bg_dock_pill"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center"
-                    android:paddingStart="14dp"
-                    android:paddingEnd="14dp"
-                    android:text="✦ Yapay Zeka"
-                    android:textColor="@color/rota_emerald"
+                    android:paddingStart="13dp"
+                    android:paddingEnd="13dp"
+                    android:text="⚡ Rota OS"
+                    android:textColor="@color/rota_cyan"
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/tab_plans"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
-                    android:layout_marginEnd="8dp"
-                    android:background="@drawable/bg_card_surface"
+                    android:layout_height="34dp"
+                    android:layout_marginEnd="7dp"
+                    android:background="@drawable/bg_bento_card"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center"
-                    android:paddingStart="14dp"
-                    android:paddingEnd="14dp"
-                    android:text="📅 Planlarım"
-                    android:textColor="@color/rota_text_secondary"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tab_chats"
-                    android:layout_width="wrap_content"
-                    android:layout_height="36dp"
-                    android:layout_marginEnd="8dp"
-                    android:background="@drawable/bg_card_surface"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:paddingStart="14dp"
-                    android:paddingEnd="14dp"
-                    android:text="💬 Sohbetler"
+                    android:paddingStart="13dp"
+                    android:paddingEnd="13dp"
+                    android:text="📅 Plan &amp; Not"
                     android:textColor="@color/rota_text_secondary"
                     android:textSize="12sp"
                     android:textStyle="bold" />
@@ -168,14 +153,30 @@
                 <TextView
                     android:id="@+id/tab_apps"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
-                    android:background="@drawable/bg_card_surface"
+                    android:layout_height="34dp"
+                    android:layout_marginEnd="7dp"
+                    android:background="@drawable/bg_bento_card"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center"
-                    android:paddingStart="14dp"
-                    android:paddingEnd="14dp"
+                    android:paddingStart="13dp"
+                    android:paddingEnd="13dp"
                     android:text="🎮 Uygulamalar"
+                    android:textColor="@color/rota_text_secondary"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tab_chats"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:background="@drawable/bg_bento_card"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingStart="13dp"
+                    android:paddingEnd="13dp"
+                    android:text="💬 Geçmiş"
                     android:textColor="@color/rota_text_secondary"
                     android:textSize="12sp"
                     android:textStyle="bold" />
@@ -189,135 +190,531 @@
             android:layout_marginTop="10dp"
             android:layout_weight="1">
 
-            <!-- PAGE 0: FUTURISTIC AI CONSOLE -->
+            <!-- PAGE 0: FUTURISTIC AI OS DASHBOARD (NO MESSENGER FEED!) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:orientation="vertical">
 
-                <!-- Neural Orb Command Bar -->
-                <LinearLayout
-                    android:id="@+id/ai_orb_card"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_ai_response_card"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:padding="12dp">
-
-                    <com.rota.assistant.AiOrbView
-                        android:id="@+id/ai_orb"
-                        android:layout_width="52dp"
-                        android:layout_height="52dp" />
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:id="@+id/txt_ai_headline"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Rota AI · Komut Bekleniyor"
-                            android:textColor="@color/rota_text_primary"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/txt_ai_sub"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Konuşmak için küreye dokun veya aşağıya yaz"
-                            android:textColor="@color/rota_text_secondary"
-                            android:textSize="11sp" />
-                    </LinearLayout>
-
-                    <TextView
-                        android:id="@+id/btn_overlay_test"
-                        android:layout_width="wrap_content"
-                        android:layout_height="34dp"
-                        android:layout_marginEnd="6dp"
-                        android:background="@drawable/bg_card_surface"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:paddingStart="9dp"
-                        android:paddingEnd="9dp"
-                        android:text="✦ Küre"
-                        android:textColor="@color/rota_cyan"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/btn_tts_toggle"
-                        android:layout_width="34dp"
-                        android:layout_height="34dp"
-                        android:background="@drawable/bg_card_surface"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:text="🔊"
-                        android:textSize="14sp" />
-                </LinearLayout>
-
-                <!-- AI Turns Feed -->
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/recycler_chat"
+                <ScrollView
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:layout_marginTop="8dp"
                     android:layout_weight="1"
-                    android:clipToPadding="false"
-                    android:paddingBottom="6dp" />
-
-                <!-- Quick Smart Chips -->
-                <HorizontalScrollView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:layout_marginBottom="8dp"
                     android:scrollbars="none">
 
                     <LinearLayout
-                        android:id="@+id/quick_chips_row"
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal" />
-                </HorizontalScrollView>
+                        android:orientation="vertical">
 
-                <!-- Floating AI Input Capsule -->
+                        <!-- HERO NEURAL CORE -->
+                        <LinearLayout
+                            android:id="@+id/hero_orb_card"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_bento_hero"
+                            android:gravity="center_horizontal"
+                            android:orientation="vertical"
+                            android:paddingStart="16dp"
+                            android:paddingTop="14dp"
+                            android:paddingEnd="16dp"
+                            android:paddingBottom="14dp">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/btn_wake_pill"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="28dp"
+                                    android:background="@drawable/bg_bento_card"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:paddingStart="10dp"
+                                    android:paddingEnd="10dp"
+                                    android:text="🔇 Arka Plan Mic Kapalı"
+                                    android:textColor="@color/rota_text_secondary"
+                                    android:textSize="10sp"
+                                    android:textStyle="bold" />
+
+                                <View
+                                    android:layout_width="0dp"
+                                    android:layout_height="1dp"
+                                    android:layout_weight="1" />
+
+                                <TextView
+                                    android:id="@+id/btn_tts_toggle"
+                                    android:layout_width="32dp"
+                                    android:layout_height="28dp"
+                                    android:background="@drawable/bg_bento_card"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:text="🔊"
+                                    android:textSize="13sp" />
+                            </LinearLayout>
+
+                            <com.rota.assistant.AiOrbView
+                                android:id="@+id/ai_orb"
+                                android:layout_width="104dp"
+                                android:layout_height="104dp"
+                                android:layout_marginTop="4dp"
+                                android:clickable="true"
+                                android:focusable="true" />
+
+                            <TextView
+                                android:id="@+id/txt_ai_headline"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:text="Küreye Dokun ve Konuş"
+                                android:textColor="@color/rota_text_primary"
+                                android:textSize="16sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/txt_ai_sub"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:gravity="center"
+                                android:text="Sadece sen çağırdığında dinler • 0% gizli dinleme"
+                                android:textColor="@color/rota_text_secondary"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+
+                        <!-- LIVE AI HUD SPOTLIGHT CARD -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:background="@drawable/bg_hud_card"
+                            android:orientation="vertical"
+                            android:padding="14dp">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/txt_hud_badge"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="✦ CANLI ÇIKTI"
+                                    android:textColor="@color/rota_cyan"
+                                    android:textSize="10sp"
+                                    android:textStyle="bold" />
+
+                                <View
+                                    android:layout_width="0dp"
+                                    android:layout_height="1dp"
+                                    android:layout_weight="1" />
+
+                                <TextView
+                                    android:id="@+id/btn_hud_copy"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:paddingEnd="10dp"
+                                    android:text="📋 Kopyala"
+                                    android:textColor="@color/rota_text_secondary"
+                                    android:textSize="11sp" />
+
+                                <TextView
+                                    android:id="@+id/btn_hud_speak"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:text="🔊 Oku"
+                                    android:textColor="@color/rota_text_secondary"
+                                    android:textSize="11sp" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/txt_hud_prompt"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:textColor="@color/rota_text_secondary"
+                                android:textSize="12sp"
+                                android:visibility="gone" />
+
+                            <TextView
+                                android:id="@+id/txt_hud_answer"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:lineSpacingExtra="3dp"
+                                android:text="Hazırım! Bluetooth bağla, şarkı değiştir, VPN aç, ekranı çevir veya yazı tura at — ne istersen söyle."
+                                android:textColor="@color/rota_text_primary"
+                                android:textIsSelectable="true"
+                                android:textSize="13sp" />
+                        </LinearLayout>
+
+                        <!-- BENTO GRID ROW 1: SCREEN VISION + NEXT PLAN -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:orientation="horizontal">
+
+                            <LinearLayout
+                                android:id="@+id/bento_screen"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="5dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_bento_card"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:orientation="vertical"
+                                android:padding="13dp">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="🌐 Ekran Asistanı"
+                                    android:textColor="@color/rota_text_primary"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/txt_bento_acc"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:text="Erişilebilirlik kontrolü"
+                                    android:textColor="@color/rota_cyan"
+                                    android:textSize="11sp" />
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:text="Katmanı Aç / Ayarla ›"
+                                    android:textColor="@color/rota_emerald"
+                                    android:textSize="11sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:id="@+id/bento_next_plan"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="5dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_bento_card"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:orientation="vertical"
+                                android:padding="13dp">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="📅 Sıradaki Plan"
+                                    android:textColor="@color/rota_text_primary"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/txt_bento_plan"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:ellipsize="end"
+                                    android:maxLines="2"
+                                    android:text="Aktif plan yok"
+                                    android:textColor="@color/rota_text_secondary"
+                                    android:textSize="11sp" />
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:text="+ Plan / Not Ekle ›"
+                                    android:textColor="@color/rota_emerald"
+                                    android:textSize="11sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <!-- BENTO GRID ROW 2: ROUTINES + CONNECTIVITY/MEDIA -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:orientation="horizontal">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="5dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_bento_card"
+                                android:orientation="vertical"
+                                android:padding="13dp">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="⚡ Akıllı Rutinler"
+                                    android:textColor="@color/rota_text_primary"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/btn_routine_focus"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="6dp"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:text="🎯 Odak Modu (25 dk)"
+                                    android:textColor="@color/rota_cyan"
+                                    android:textSize="11sp" />
+
+                                <TextView
+                                    android:id="@+id/btn_routine_game"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="5dp"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:text="🎮 Oyun Modu Başlat"
+                                    android:textColor="@color/rota_emerald"
+                                    android:textSize="11sp" />
+
+                                <TextView
+                                    android:id="@+id/btn_routine_sleep"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="5dp"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:text="🌙 Uyku Rutini"
+                                    android:textColor="@color/rota_violet"
+                                    android:textSize="11sp" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="5dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_bento_card"
+                                android:orientation="vertical"
+                                android:padding="13dp">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="🛡 Sistem &amp; Medya"
+                                    android:textColor="@color/rota_text_primary"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/btn_quick_vpn"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="6dp"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:text="🛡 VPN'e Gir &amp; Başlat"
+                                    android:textColor="@color/rota_cyan"
+                                    android:textSize="11sp" />
+
+                                <TextView
+                                    android:id="@+id/btn_quick_bt"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="5dp"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:text="🎧 Bluetooth Bağlan"
+                                    android:textColor="@color/rota_emerald"
+                                    android:textSize="11sp" />
+
+                                <TextView
+                                    android:id="@+id/btn_quick_next_song"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="5dp"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:text="⏭ Şarkıyı Değiştir"
+                                    android:textColor="@color/rota_text_primary"
+                                    android:textSize="11sp" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <!-- BENTO GRID ROW 3: WALLPAPER/TOOLS + FUN/MEME -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:layout_marginBottom="8dp"
+                            android:orientation="horizontal">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="5dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_bento_card"
+                                android:orientation="vertical"
+                                android:padding="13dp">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="🎨 Araçlar"
+                                    android:textColor="@color/rota_text_primary"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/btn_quick_wallpaper"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="6dp"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:text="🖼 Duvar Kağıdı Yap"
+                                    android:textColor="@color/rota_cyan"
+                                    android:textSize="11sp" />
+
+                                <TextView
+                                    android:id="@+id/btn_quick_torch"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="5dp"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:text="🔦 El Fenerini Aç"
+                                    android:textColor="@color/rota_emerald"
+                                    android:textSize="11sp" />
+
+                                <TextView
+                                    android:id="@+id/btn_quick_wp"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="5dp"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:text="💬 WhatsApp Mesajı"
+                                    android:textColor="@color/rota_text_primary"
+                                    android:textSize="11sp" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="5dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_bento_card"
+                                android:orientation="vertical"
+                                android:padding="13dp">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="🎭 Mizah &amp; Hızlı"
+                                    android:textColor="@color/rota_text_primary"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/btn_quick_coin"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="6dp"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:text="🪙 Yazı Tura At"
+                                    android:textColor="@color/rota_cyan"
+                                    android:textSize="11sp" />
+
+                                <TextView
+                                    android:id="@+id/btn_quick_joke"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="5dp"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:text="😂 Moral / Meme Söz"
+                                    android:textColor="@color/rota_violet"
+                                    android:textSize="11sp" />
+
+                                <TextView
+                                    android:id="@+id/btn_quick_note"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="5dp"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:text="📝 Hızlı Not Al"
+                                    android:textColor="@color/rota_emerald"
+                                    android:textSize="11sp" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                    </LinearLayout>
+                </ScrollView>
+
+                <!-- FLOATING COMMAND DOCK -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="54dp"
-                    android:background="@drawable/bg_composer"
+                    android:layout_marginTop="6dp"
+                    android:background="@drawable/bg_dock_pill"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingStart="14dp"
+                    android:paddingStart="8dp"
                     android:paddingEnd="6dp">
+
+                    <TextView
+                        android:id="@+id/btn_overlay_test"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:background="@drawable/bg_bento_card"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="✦"
+                        android:textColor="@color/rota_cyan"
+                        android:textSize="17sp" />
 
                     <EditText
                         android:id="@+id/input_prompt"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
+                        android:layout_marginStart="8dp"
                         android:layout_weight="1"
                         android:background="@android:color/transparent"
-                        android:hint="Rota AI'ya söyle: çevir, VPN aç, şarkı değiştir..."
+                        android:hint="Komut yaz veya 🎙'a bas..."
                         android:imeOptions="actionSend"
                         android:inputType="textCapSentences"
-                        android:maxLines="2"
+                        android:maxLines="1"
                         android:textColor="@color/rota_text_primary"
                         android:textColorHint="@color/rota_text_secondary"
-                        android:textSize="14sp" />
+                        android:textSize="13sp" />
 
                     <TextView
                         android:id="@+id/btn_mic"
                         android:layout_width="42dp"
                         android:layout_height="42dp"
                         android:layout_marginEnd="4dp"
-                        android:background="@drawable/bg_card_surface"
+                        android:background="@drawable/bg_bento_card"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center"
@@ -333,13 +730,13 @@
                         android:focusable="true"
                         android:gravity="center"
                         android:text="↑"
-                        android:textColor="#070B12"
-                        android:textSize="20sp"
+                        android:textColor="#05050A"
+                        android:textSize="19sp"
                         android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- PAGE 1: PLANLARIM -->
+            <!-- PAGE 1: PLANLARIM & NOTLARIM -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
@@ -356,9 +753,25 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Planlarım &amp; Günlük Hatırlatıcılar"
+                        android:text="Planlar &amp; Hızlı Notlar"
                         android:textColor="@color/rota_text_primary"
                         android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/btn_add_note"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:layout_marginEnd="6dp"
+                        android:background="@drawable/bg_bento_card"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="+ Not"
+                        android:textColor="@color/rota_cyan"
+                        android:textSize="12sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -371,8 +784,8 @@
                         android:gravity="center"
                         android:paddingStart="12dp"
                         android:paddingEnd="12dp"
-                        android:text="+ Plan Ekle"
-                        android:textColor="#070B12"
+                        android:text="+ Plan"
+                        android:textColor="#05050A"
                         android:textSize="12sp"
                         android:textStyle="bold" />
                 </LinearLayout>
@@ -390,58 +803,7 @@
                 </ScrollView>
             </LinearLayout>
 
-            <!-- PAGE 2: SOHBETLER -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:orientation="vertical">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingBottom="10dp">
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Sohbet Geçmişi"
-                        android:textColor="@color/rota_text_primary"
-                        android:textSize="17sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/btn_new_chat_tab"
-                        android:layout_width="wrap_content"
-                        android:layout_height="34dp"
-                        android:background="@drawable/bg_orb_glow"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:paddingStart="12dp"
-                        android:paddingEnd="12dp"
-                        android:text="+ Yeni Sohbet"
-                        android:textColor="#070B12"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <ScrollView
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1">
-
-                    <LinearLayout
-                        android:id="@+id/chats_container"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical" />
-                </ScrollView>
-            </LinearLayout>
-
-            <!-- PAGE 3: UYGULAMALAR & OYUNLAR -->
+            <!-- PAGE 2: UYGULAMALAR & OYUNLAR -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
@@ -450,7 +812,7 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
-                    android:background="@drawable/bg_composer"
+                    android:background="@drawable/bg_dock_pill"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:paddingStart="14dp"
@@ -472,7 +834,7 @@
                         android:id="@+id/btn_filter_games"
                         android:layout_width="wrap_content"
                         android:layout_height="30dp"
-                        android:background="@drawable/bg_card_surface"
+                        android:background="@drawable/bg_bento_card"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center"
@@ -492,6 +854,63 @@
                     android:layout_weight="1" />
             </LinearLayout>
 
+            <!-- PAGE 3: GEÇMİŞ SOHBETLER -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Konuşma Geçmişi"
+                        android:textColor="@color/rota_text_primary"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/btn_new_chat_tab"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:background="@drawable/bg_orb_glow"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:text="+ Yeni Oturum"
+                        android:textColor="#05050A"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/recycler_chat"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <ScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="130dp"
+                    android:layout_marginTop="8dp">
+
+                    <LinearLayout
+                        android:id="@+id/chats_container"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </ScrollView>
+            </LinearLayout>
+
         </ViewFlipper>
     </LinearLayout>
 
@@ -502,7 +921,7 @@
         android:layout_gravity="start"
         android:background="@color/rota_surface"
         app:headerLayout="@layout/nav_header"
-        app:itemIconTint="@color/rota_emerald"
+        app:itemIconTint="@color/rota_cyan"
         app:itemTextColor="@color/rota_text_primary"
         app:menu="@menu/drawer_menu" />
 

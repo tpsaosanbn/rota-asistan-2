@@ -3,6 +3,9 @@ package com.rota.assistant;
 import android.Manifest;
 import android.app.Activity;
 import android.app.KeyguardManager;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
@@ -16,9 +19,6 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.ContactsContract;
 import android.provider.Settings;
-import android.speech.RecognitionListener;
-import android.speech.RecognizerIntent;
-import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.text.Editable;
@@ -54,8 +54,14 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
+/**
+ * Rota OS 4.0:
+ * - Non-messenger Cyberpunk Bento AI Dashboard (Hero Orb + Live HUD Card + 2-Column Smart Bento Grid)
+ * - Reliable 2-tier VoiceInputManager (Google/Android SpeechRecognizer + automatic offline Vosk fallback)
+ * - Background microphone OFF by default so green mic indicator stays off until you tap Orb/Mic
+ * - Full history tucked cleanly in "Geçmiş" tab, Plans & Notes in "Plan & Not", Apps/Games in "Uygulamalar"
+ */
 public class MainActivity extends AppCompatActivity implements ActionExecutor.Host {
-    private static final int REQ_VOICE_INTENT = 101;
     private static final int REQ_CONTACT_PICK = 102;
     private static final int REQ_PERMISSIONS = 103;
     private static final int REQ_WAKE_MIC = 104;
@@ -64,26 +70,27 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
     private DrawerLayout drawerLayout;
     private NavigationView navView;
     private ViewFlipper viewFlipper;
-    private TextView txtStatus, txtAiHeadline, txtAiSub, btnWakePill, btnHandsFreePill, btnTtsToggle;
-    private TextView tabAi, tabPlans, tabChats, tabApps, btnFilterGames;
+    private TextView txtStatus, txtAiHeadline, txtAiSub, btnWakePill, btnHandsFreePill, btnHumorPill, btnTtsToggle;
+    private TextView txtHudBadge, txtHudPrompt, txtHudAnswer, txtBentoAcc, txtBentoPlan;
+    private TextView tabAi, tabPlans, tabApps, tabChats, btnFilterGames;
     private AiOrbView aiOrb;
     private RecyclerView recyclerChat, recyclerApps;
     private EditText inputPrompt, inputAppSearch;
-    private LinearLayout plansContainer, chatsContainer, quickChipsRow;
+    private LinearLayout plansContainer, chatsContainer;
 
     private ChatStorage.Session activeSession;
     private ChatAdapter chatAdapter;
     private OnlineAiClient aiClient;
     private ActionExecutor executor;
+    private VoiceInputManager voiceManager;
     private TextToSpeech tts;
-    private SpeechRecognizer inlineRecognizer;
 
     private final List<AppLauncherHelper.AppEntry> allApps = new ArrayList<>();
     private final List<AppLauncherHelper.AppEntry> filteredApps = new ArrayList<>();
     private AppsAdapter appsAdapter;
     private boolean gamesOnlyFilter = false;
     private boolean aiBusy = false;
-    private boolean voiceListening = false;
+    private boolean torchOn = false;
     private boolean awaitingYesNo = false;
     private Runnable pendingYesAction, pendingNoAction;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -96,17 +103,20 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
 
         aiClient = new OnlineAiClient(this);
         executor = new ActionExecutor(this);
+        initVoiceManager();
         initTts();
         bindViews();
         setupInsets();
         setupDrawerAndTabs();
-        setupQuickChips();
         setupChat();
         setupAppsLauncher();
         refreshAllViews();
         requestInitialNotificationPermission();
 
-        if (SecureKeyStore.isWakeEnabled(this)
+        // Background mic stays OFF unless user explicitly enabled it in v4+
+        if (!SecureKeyStore.isWakeEnabled(this) && WakeWordService.isRunning()) {
+            WakeWordService.stopService(this);
+        } else if (SecureKeyStore.isWakeEnabled(this)
                 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                 && !WakeWordService.isRunning()) {
             WakeWordService.startService(this);
@@ -152,6 +162,38 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
         }
     }
 
+    private void initVoiceManager() {
+        voiceManager = new VoiceInputManager(this, new VoiceInputManager.Listener() {
+            @Override public void onListeningStarted() {
+                setAiState(awaitingYesNo ? "Evet mi Hayır mı?" : "Seni Dinliyorum…",
+                        "Konuşabilirsin (bitince mikrofon kapanır)", AiOrbView.MODE_LISTENING);
+            }
+            @Override public void onPartialText(String text) {
+                txtAiSub.setText("\"" + text + "\"");
+                txtHudPrompt.setVisibility(View.VISIBLE);
+                txtHudPrompt.setText("Sen (canlı): \"" + text + "\"");
+            }
+            @Override public void onRms(float rmsDb) {
+                aiOrb.setVoiceEnergy(rmsDb);
+            }
+            @Override public void onFinalText(String text) {
+                resetIdleOrbState();
+                sendUserCommand(text);
+                if (SecureKeyStore.isWakeEnabled(MainActivity.this)) {
+                    WakeWordService.resumeListening(MainActivity.this);
+                }
+            }
+            @Override public void onError(String message) {
+                resetIdleOrbState();
+                txtHudBadge.setText("🎙 MİKROFON");
+                txtHudAnswer.setText(message);
+                if (SecureKeyStore.isWakeEnabled(MainActivity.this)) {
+                    WakeWordService.resumeListening(MainActivity.this);
+                }
+            }
+        });
+    }
+
     private void initTts() {
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
@@ -194,13 +236,20 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
         txtAiSub = findViewById(R.id.txt_ai_sub);
         btnWakePill = findViewById(R.id.btn_wake_pill);
         btnHandsFreePill = findViewById(R.id.btn_handsfree_pill);
+        btnHumorPill = findViewById(R.id.btn_humor_pill);
         btnTtsToggle = findViewById(R.id.btn_tts_toggle);
         aiOrb = findViewById(R.id.ai_orb);
 
+        txtHudBadge = findViewById(R.id.txt_hud_badge);
+        txtHudPrompt = findViewById(R.id.txt_hud_prompt);
+        txtHudAnswer = findViewById(R.id.txt_hud_answer);
+        txtBentoAcc = findViewById(R.id.txt_bento_acc);
+        txtBentoPlan = findViewById(R.id.txt_bento_plan);
+
         tabAi = findViewById(R.id.tab_ai);
         tabPlans = findViewById(R.id.tab_plans);
-        tabChats = findViewById(R.id.tab_chats);
         tabApps = findViewById(R.id.tab_apps);
+        tabChats = findViewById(R.id.tab_chats);
 
         recyclerChat = findViewById(R.id.recycler_chat);
         recyclerApps = findViewById(R.id.recycler_apps);
@@ -209,19 +258,31 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
         btnFilterGames = findViewById(R.id.btn_filter_games);
         plansContainer = findViewById(R.id.plans_container);
         chatsContainer = findViewById(R.id.chats_container);
-        quickChipsRow = findViewById(R.id.quick_chips_row);
 
         findViewById(R.id.btn_menu).setOnClickListener(v -> drawerLayout.openDrawer(GravityCompat.START));
         findViewById(R.id.btn_settings_top).setOnClickListener(v -> showSettingsDialog());
-        btnWakePill.setOnClickListener(v -> showWakeSetupDialog());
+        btnWakePill.setOnClickListener(v -> {
+            if (WakeWordService.isRunning() || SecureKeyStore.isWakeEnabled(this)) {
+                SecureKeyStore.setWakeEnabled(this, false);
+                WakeWordService.stopService(this);
+                refreshWakePill();
+                Toast.makeText(this, "Arka plan mikrofonu kapatıldı (yeşil ışık söndü)", Toast.LENGTH_SHORT).show();
+            } else {
+                showWakeSetupDialog();
+            }
+        });
+        btnHumorPill.setOnClickListener(v -> {
+            boolean next = !SecureKeyStore.isHumorEnabled(this);
+            SecureKeyStore.setHumorEnabled(this, next);
+            refreshHumorPill();
+            resetIdleOrbState();
+            Toast.makeText(this, next ? "Mizah & Meme Modu Açık 😎" : "Ciddi Mod", Toast.LENGTH_SHORT).show();
+        });
         btnHandsFreePill.setOnClickListener(v -> {
             boolean next = !SecureKeyStore.isHandsFreeEnabled(this);
             SecureKeyStore.setHandsFreeEnabled(this, next);
             refreshHandsFreePill();
             Toast.makeText(this, next ? "Elsiz Mod Açık (Sesli Evet/Hayır)" : "Elsiz Mod Kapalı", Toast.LENGTH_SHORT).show();
-        });
-        findViewById(R.id.btn_overlay_test).setOnClickListener(v -> {
-            startActivity(new Intent(this, AssistOverlayActivity.class));
         });
         btnTtsToggle.setOnClickListener(v -> {
             boolean next = !SecureKeyStore.isTtsEnabled(this);
@@ -230,9 +291,50 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
             Toast.makeText(this, next ? "Sesli yanıt açıldı" : "Sesli yanıt kapatıldı", Toast.LENGTH_SHORT).show();
         });
 
-        findViewById(R.id.btn_send).setOnClickListener(v -> submitPrompt());
+        // HUD buttons
+        findViewById(R.id.btn_hud_copy).setOnClickListener(v -> {
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null) {
+                cm.setPrimaryClip(ClipData.newPlainText("Rota OS", txtHudAnswer.getText().toString()));
+                Toast.makeText(this, "Kopyalandı", Toast.LENGTH_SHORT).show();
+            }
+        });
+        findViewById(R.id.btn_hud_speak).setOnClickListener(v -> speak(txtHudAnswer.getText().toString(), "hud_tts"));
+
+        // Bento Cards wiring
+        findViewById(R.id.bento_screen).setOnClickListener(v -> {
+            if (RotaAccessibilityService.isRunning()) {
+                startActivity(new Intent(this, AssistOverlayActivity.class));
+            } else {
+                showAccessibilityDialog();
+            }
+        });
+        findViewById(R.id.bento_next_plan).setOnClickListener(v -> selectPage(1));
+        findViewById(R.id.btn_routine_focus).setOnClickListener(v -> sendUserCommand("Odak modu aç"));
+        findViewById(R.id.btn_routine_game).setOnClickListener(v -> sendUserCommand("Oyun modu aç"));
+        findViewById(R.id.btn_routine_sleep).setOnClickListener(v -> sendUserCommand("Uyku rutini"));
+        findViewById(R.id.btn_quick_vpn).setOnClickListener(v -> sendUserCommand("VPN'e gir ve başlat"));
+        findViewById(R.id.btn_quick_bt).setOnClickListener(v -> sendUserCommand("Bluetooth'a bağlan"));
+        findViewById(R.id.btn_quick_next_song).setOnClickListener(v -> sendUserCommand("Şarkıyı değiştir"));
+        findViewById(R.id.btn_quick_wallpaper).setOnClickListener(v -> sendUserCommand("Uzay mor duvar kağıdı yap"));
+        findViewById(R.id.btn_quick_torch).setOnClickListener(v -> {
+            torchOn = !torchOn;
+            sendUserCommand(torchOn ? "El fenerini aç" : "El fenerini kapat");
+        });
+        findViewById(R.id.btn_quick_wp).setOnClickListener(v -> {
+            inputPrompt.setText("WhatsApp'tan ");
+            inputPrompt.setSelection(inputPrompt.length());
+            inputPrompt.requestFocus();
+        });
+        findViewById(R.id.btn_quick_coin).setOnClickListener(v -> sendUserCommand("Yazı tura at"));
+        findViewById(R.id.btn_quick_joke).setOnClickListener(v -> sendUserCommand("Bana moral ver"));
+        findViewById(R.id.btn_quick_note).setOnClickListener(v -> showAddNoteDialog());
+
+        // Hero Orb + Floating Dock
+        aiOrb.setOnClickListener(v -> startVoiceCapture());
         findViewById(R.id.btn_mic).setOnClickListener(v -> startVoiceCapture());
-        findViewById(R.id.ai_orb_card).setOnClickListener(v -> startVoiceCapture());
+        findViewById(R.id.btn_send).setOnClickListener(v -> submitPrompt());
+        findViewById(R.id.btn_overlay_test).setOnClickListener(v -> startActivity(new Intent(this, AssistOverlayActivity.class)));
         inputPrompt.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_SEND) {
                 submitPrompt();
@@ -242,6 +344,7 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
         });
 
         findViewById(R.id.btn_add_plan).setOnClickListener(v -> showAddPlanDialog());
+        findViewById(R.id.btn_add_note).setOnClickListener(v -> showAddNoteDialog());
         findViewById(R.id.btn_new_chat_tab).setOnClickListener(v -> startNewChat());
     }
 
@@ -258,16 +361,16 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
     private void setupDrawerAndTabs() {
         tabAi.setOnClickListener(v -> selectPage(0));
         tabPlans.setOnClickListener(v -> selectPage(1));
-        tabChats.setOnClickListener(v -> selectPage(2));
-        tabApps.setOnClickListener(v -> selectPage(3));
+        tabApps.setOnClickListener(v -> selectPage(2));
+        tabChats.setOnClickListener(v -> selectPage(3));
 
         navView.setNavigationItemSelectedListener(item -> {
             drawerLayout.closeDrawer(GravityCompat.START);
             int id = item.getItemId();
             if (id == R.id.nav_home) selectPage(0);
             else if (id == R.id.nav_plans) selectPage(1);
-            else if (id == R.id.nav_chats) selectPage(2);
-            else if (id == R.id.nav_apps) selectPage(3);
+            else if (id == R.id.nav_apps) selectPage(2);
+            else if (id == R.id.nav_chats) selectPage(3);
             else if (id == R.id.nav_new_chat) startNewChat();
             else if (id == R.id.nav_wake) showWakeSetupDialog();
             else if (id == R.id.nav_accessibility) showAccessibilityDialog();
@@ -278,50 +381,15 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
 
     private void selectPage(int page) {
         viewFlipper.setDisplayedChild(page);
-        TextView[] tabs = {tabAi, tabPlans, tabChats, tabApps};
+        TextView[] tabs = {tabAi, tabPlans, tabApps, tabChats};
         for (int i = 0; i < tabs.length; i++) {
             boolean active = i == page;
-            tabs[i].setBackgroundResource(active ? R.drawable.bg_composer : R.drawable.bg_card_surface);
-            tabs[i].setTextColor(active ? 0xFF10B981 : 0xFF94A3B8);
+            tabs[i].setBackgroundResource(active ? R.drawable.bg_dock_pill : R.drawable.bg_bento_card);
+            tabs[i].setTextColor(active ? 0xFF06B6D4 : 0xFF94A3B8);
         }
-        if (page == 1) renderPlansList();
-        if (page == 2) renderChatsList();
-        if (page == 3) loadInstalledApps();
-    }
-
-    private void setupQuickChips() {
-        String[][] chips = {
-                {"🚗 Elsiz Mod", "Elsiz modu aç"},
-                {"🎧 Bluetooth Bağlan", "Bluetooth'a bağlan"},
-                {"⏭ Şarkıyı Değiştir", "Şarkıyı değiştir"},
-                {"🛡 VPN Başlat", "VPN'e gir ve başlat"},
-                {"🔁 Her Gün 08:30", "Her gün saat 08:30'da ilaç içmeyi hatırlat"},
-                {"🖼 Duvar Kağıdı", "Uzay mor duvar kağıdı yap"},
-                {"💬 WhatsApp", "WhatsApp'tan "}
-        };
-        quickChipsRow.removeAllViews();
-        for (String[] pair : chips) {
-            TextView tv = new TextView(this);
-            tv.setText(pair[0]);
-            tv.setTextSize(12);
-            tv.setTextColor(0xFFF8FAFC);
-            tv.setBackgroundResource(R.drawable.bg_card_surface);
-            tv.setPadding(dp(12), dp(7), dp(12), dp(7));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-            lp.rightMargin = dp(8);
-            tv.setLayoutParams(lp);
-            tv.setOnClickListener(v -> {
-                String fill = pair[1];
-                if (fill.endsWith(" ")) {
-                    inputPrompt.setText(fill);
-                    inputPrompt.setSelection(fill.length());
-                    inputPrompt.requestFocus();
-                } else {
-                    sendUserCommand(fill);
-                }
-            });
-            quickChipsRow.addView(tv);
-        }
+        if (page == 1) renderPlansAndNotes();
+        if (page == 2) loadInstalledApps();
+        if (page == 3) renderChatsList();
     }
 
     private void setupChat() {
@@ -329,7 +397,6 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
         chatAdapter = new ChatAdapter(activeSession.messages, text -> speak(text, "manual_tts"));
         recyclerChat.setLayoutManager(new LinearLayoutManager(this));
         recyclerChat.setAdapter(chatAdapter);
-        scrollToBottom();
     }
 
     private void setupAppsLauncher() {
@@ -348,7 +415,7 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
 
         btnFilterGames.setOnClickListener(v -> {
             gamesOnlyFilter = !gamesOnlyFilter;
-            btnFilterGames.setBackgroundResource(gamesOnlyFilter ? R.drawable.bg_composer : R.drawable.bg_card_surface);
+            btnFilterGames.setBackgroundResource(gamesOnlyFilter ? R.drawable.bg_dock_pill : R.drawable.bg_bento_card);
             btnFilterGames.setTextColor(gamesOnlyFilter ? 0xFF10B981 : 0xFF94A3B8);
             filterApps();
         });
@@ -386,7 +453,9 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
     @Override
     protected void onPause() {
         super.onPause();
-        if (SecureKeyStore.isWakeEnabled(this) && !voiceListening
+        voiceManager.stop();
+        resetIdleOrbState();
+        if (SecureKeyStore.isWakeEnabled(this)
                 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             WakeWordService.resumeListening(this);
         }
@@ -396,9 +465,18 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
         refreshStatus();
         refreshWakePill();
         refreshHandsFreePill();
+        refreshHumorPill();
         refreshTtsToggle();
-        renderPlansList();
+        refreshBentoCards();
+        renderPlansAndNotes();
         renderChatsList();
+    }
+
+    private void resetIdleOrbState() {
+        String sub = SecureKeyStore.isHumorEnabled(this)
+                ? MemeEngine.randomTicker()
+                : "Sadece sen dokunduğunda veya çağırdığında dinler";
+        setAiState("Küreye Dokun ve Konuş", sub, AiOrbView.MODE_IDLE);
     }
 
     private void refreshStatus() {
@@ -416,7 +494,7 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
         }
         boolean aiReady = SecureKeyStore.hasAiConfigured(this);
         String provider = SecureKeyStore.providerDisplayName(this);
-        String text = !online ? "●  ÇEVRİMDIŞI · YEREL MOD"
+        String text = !online ? "●  ÇEVRİMDIŞI · YEREL"
                 : aiReady ? "●  ÇEVRİMİÇİ · " + provider.toUpperCase(Locale.ROOT)
                 : "●  ÇEVRİMİÇİ · AI ANAHTARI EKLE";
         int color = online ? 0xFF22C55E : 0xFFF59E0B;
@@ -431,30 +509,63 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
                 hs.setTextColor(color);
             }
         }
+    }
+
+    private void refreshBentoCards() {
+        boolean acc = RotaAccessibilityService.isRunning();
+        txtBentoAcc.setText(acc ? "✅ Ekran Okuma Aktif" : "⚡ Açmak için dokun");
+        txtBentoAcc.setTextColor(acc ? 0xFF22C55E : 0xFFF59E0B);
 
         List<ChatStorage.Plan> plans = ChatStorage.loadPlans(this);
-        int activePlans = 0;
+        ChatStorage.Plan soonest = null;
         long now = System.currentTimeMillis();
+        int activePlans = 0;
         for (ChatStorage.Plan p : plans) {
-            if (p.isDaily() || p.at > now) activePlans++;
+            if (p.isDaily() || p.at > now) {
+                activePlans++;
+                if (soonest == null || p.at < soonest.at) soonest = p;
+            }
         }
-        tabPlans.setText(activePlans > 0 ? "📅 Planlarım (" + activePlans + ")" : "📅 Planlarım");
+        if (soonest != null) {
+            String when = soonest.isDaily()
+                    ? String.format(Locale.US, "Her gün %02d:%02d", soonest.hour, soonest.minute)
+                    : new SimpleDateFormat("d MMM HH:mm", Locale.forLanguageTag("tr-TR")).format(new Date(soonest.at));
+            txtBentoPlan.setText((soonest.isDaily() ? "🔁 " : "⏰ ") + soonest.title + " (" + when + ")");
+            txtBentoPlan.setTextColor(0xFFF8FAFC);
+        } else {
+            txtBentoPlan.setText("Aktif plan yok");
+            txtBentoPlan.setTextColor(0xFF94A3B8);
+        }
+        tabPlans.setText(activePlans > 0 ? "📅 Plan (" + activePlans + ")" : "📅 Plan & Not");
     }
 
     private void refreshWakePill() {
         boolean wake = SecureKeyStore.isWakeEnabled(this) && WakeWordService.isRunning();
         boolean orbOn = SecureKeyStore.isFloatingOrbEnabled(this) && FloatingOrbService.isRunning();
-        btnWakePill.setText(wake ? "🎙 Sesli: AÇIK" : (orbOn ? "✦ Küre: AÇIK" : "🎙 Uyandırma"));
-        boolean active = wake || orbOn;
-        btnWakePill.setTextColor(active ? 0xFF10B981 : 0xFF94A3B8);
-        btnWakePill.setBackgroundResource(active ? R.drawable.bg_composer : R.drawable.bg_card_surface);
+        if (wake) {
+            btnWakePill.setText("🔴 Arka Plan Mic Açık (Kapat)");
+            btnWakePill.setTextColor(0xFFEF4444);
+        } else if (orbOn) {
+            btnWakePill.setText("✦ Yüzen Küre Aktif (0% Mic)");
+            btnWakePill.setTextColor(0xFF10B981);
+        } else {
+            btnWakePill.setText("🔇 Arka Plan Mic Kapalı");
+            btnWakePill.setTextColor(0xFF94A3B8);
+        }
     }
 
     private void refreshHandsFreePill() {
         boolean hf = SecureKeyStore.isHandsFreeEnabled(this);
         btnHandsFreePill.setText(hf ? "🚗 Elsiz: AÇIK" : "🚗 Elsiz");
-        btnHandsFreePill.setTextColor(hf ? 0xFF38BDF8 : 0xFF94A3B8);
-        btnHandsFreePill.setBackgroundResource(hf ? R.drawable.bg_composer : R.drawable.bg_card_surface);
+        btnHandsFreePill.setTextColor(hf ? 0xFF06B6D4 : 0xFF94A3B8);
+        btnHandsFreePill.setBackgroundResource(hf ? R.drawable.bg_dock_pill : R.drawable.bg_bento_card);
+    }
+
+    private void refreshHumorPill() {
+        boolean hm = SecureKeyStore.isHumorEnabled(this);
+        btnHumorPill.setText(hm ? "😎 Mizah" : "😐 Ciddi");
+        btnHumorPill.setTextColor(hm ? 0xFFA855F7 : 0xFF94A3B8);
+        btnHumorPill.setBackgroundResource(hm ? R.drawable.bg_dock_pill : R.drawable.bg_bento_card);
     }
 
     private void refreshTtsToggle() {
@@ -472,15 +583,15 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
         activeSession.messages.add(msg);
         ChatStorage.appendMessage(this, activeSession.id, msg);
         chatAdapter.notifyItemInserted(activeSession.messages.size() - 1);
-        scrollToBottom();
-        if ("assistant".equals(role)) {
+
+        if ("user".equals(role)) {
+            txtHudPrompt.setVisibility(View.VISIBLE);
+            txtHudPrompt.setText("Sen: " + content);
+        } else {
+            txtHudBadge.setText("✦ " + (badge == null || badge.isEmpty() ? "ROTA OS" : badge.toUpperCase(Locale.ROOT)));
+            txtHudAnswer.setText(content);
             speak(content, uttId);
         }
-    }
-
-    private void scrollToBottom() {
-        if (activeSession.messages.isEmpty()) return;
-        recyclerChat.post(() -> recyclerChat.smoothScrollToPosition(activeSession.messages.size() - 1));
     }
 
     private void submitPrompt() {
@@ -491,8 +602,6 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
     }
 
     private void sendUserCommand(String text) {
-        selectPage(0);
-
         if (awaitingYesNo) {
             awaitingYesNo = false;
             appendChat("user", text, "", "");
@@ -512,12 +621,12 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
         LocalCommandEngine.ParsedCommand local = LocalCommandEngine.tryParse(text);
         if (local != null) {
             executor.dispatch(local.action, local.args, "Yerel Motor");
-            refreshStatus();
+            refreshAllViews();
             return;
         }
 
         if (aiBusy) {
-            appendChat("assistant", "Önceki isteğini tamamlıyorum, birazdan tekrar dene.", "Rota", "reply");
+            appendChat("assistant", "Önceki isteğini tamamlıyorum, birazdan tekrar dene.", "Rota OS", "reply");
             return;
         }
         if (!SecureKeyStore.hasAiConfigured(this)) {
@@ -538,8 +647,8 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
                 RotaAccessibilityService.getLastScreenshotBase64(),
                 result -> runOnUiThread(() -> {
                     aiBusy = false;
-                    setAiState("Rota AI · Komut Bekleniyor", "Konuşmak için küreye dokun veya aşağıya yaz", AiOrbView.MODE_IDLE);
-                    refreshStatus();
+                    resetIdleOrbState();
+                    refreshAllViews();
                     if (!result.action.isEmpty()) {
                         try {
                             executor.dispatch(result.action, new JSONObject(result.arguments), SecureKeyStore.providerDisplayName(this));
@@ -562,32 +671,29 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
         return sb.toString();
     }
 
-    // ActionExecutor.Host callbacks
+    // ActionExecutor.Host
     @Override public Activity getActivity() { return this; }
-
-    @Override
-    public void onAssistantReply(String text, String badge, boolean speakAndListenNext) {
+    @Override public void onAssistantReply(String text, String badge, boolean speakAndListenNext) {
         appendChat("assistant", text, badge, "reply");
+        refreshHumorPill();
     }
-
     @Override
     public void onRequestYesNoConfirmation(String spokenQuestion, Runnable onYes, Runnable onNo) {
         awaitingYesNo = true;
         pendingYesAction = onYes;
         pendingNoAction = onNo;
-        appendChat("assistant", spokenQuestion + "\n\n(Elsiz Mod aktif — \"Evet\" veya \"Hayır\" diyebilirsin)", "Sesli Onay", "confirm_yesno");
+        appendChat("assistant", spokenQuestion + "\n\n(Elsiz Mod: \"Evet\" veya \"Hayır\" de)", "Sesli Onay", "confirm_yesno");
         if (!SecureKeyStore.isTtsEnabled(this) || tts == null) {
             mainHandler.postDelayed(this::startVoiceCapture, 300);
         }
     }
-
     @Override public void onRequestPermission(String[] perms, int reqCode) { requestPermissions(perms, reqCode); }
     @Override public void onPickContactIntent(Intent intent) { startActivityForResult(intent, REQ_CONTACT_PICK); }
     @Override public void onPickGalleryImageIntent(Intent intent) { startActivityForResult(intent, REQ_GALLERY_PICK); }
     @Override public void onNavigateTab(int tabIndex) { selectPage(tabIndex); }
     @Override public void onOpenSettings() { showSettingsDialog(); }
     @Override public void onHandsFreeChanged(boolean enabled) { refreshHandsFreePill(); }
-    @Override public void onPlansUpdated() { refreshStatus(); renderPlansList(); }
+    @Override public void onPlansUpdated() { refreshBentoCards(); renderPlansAndNotes(); }
 
     private void showAddPlanDialog() {
         LinearLayout box = new LinearLayout(this);
@@ -646,18 +752,42 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
                 .show();
     }
 
-    private void renderPlansList() {
+    private void showAddNoteDialog() {
+        EditText noteIn = new EditText(this);
+        noteIn.setHint("Hızlı notun nedir?");
+        noteIn.setTextColor(0xFFF8FAFC);
+        noteIn.setHintTextColor(0xFF94A3B8);
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setPadding(dp(20), dp(12), dp(20), dp(4));
+        wrap.addView(noteIn, new LinearLayout.LayoutParams(-1, -2));
+
+        new AlertDialog.Builder(this)
+                .setTitle("Hızlı Not Al")
+                .setView(wrap)
+                .setNegativeButton("İptal", null)
+                .setPositiveButton("Kaydet", (d, w) -> {
+                    String txt = noteIn.getText().toString().trim();
+                    if (!txt.isEmpty()) {
+                        ChatStorage.addNote(this, txt);
+                        renderPlansAndNotes();
+                        Toast.makeText(this, "Not kaydedildi", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .show();
+    }
+
+    private void renderPlansAndNotes() {
         plansContainer.removeAllViews();
         List<ChatStorage.Plan> plans = ChatStorage.loadPlans(this);
         long now = System.currentTimeMillis();
         SimpleDateFormat fmt = new SimpleDateFormat("EEE, d MMM · HH:mm", Locale.forLanguageTag("tr-TR"));
-        int shown = 0;
+        int shownPlans = 0;
 
         for (ChatStorage.Plan p : plans) {
             if (!p.isDaily() && p.at <= now - 60_000L) continue;
-            shown++;
+            shownPlans++;
             LinearLayout card = new LinearLayout(this);
-            card.setBackgroundResource(R.drawable.bg_ai_response_card);
+            card.setBackgroundResource(R.drawable.bg_bento_card);
             card.setPadding(dp(14), dp(12), dp(14), dp(12));
             card.setOrientation(LinearLayout.HORIZONTAL);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
@@ -669,12 +799,12 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
             TextView t = new TextView(this);
             t.setText((p.isDaily() ? "🔁 " : "⏰ ") + p.title);
             t.setTextColor(0xFFF8FAFC);
-            t.setTextSize(15);
+            t.setTextSize(14);
             t.setTypeface(null, android.graphics.Typeface.BOLD);
             TextView d = new TextView(this);
-            d.setText((p.isDaily() ? String.format(Locale.US, "Her gün %02d:%02d", p.hour, p.minute) : fmt.format(new Date(p.at))));
+            d.setText(p.isDaily() ? String.format(Locale.US, "Her gün %02d:%02d", p.hour, p.minute) : fmt.format(new Date(p.at)));
             d.setTextColor(0xFF10B981);
-            d.setTextSize(12);
+            d.setTextSize(11);
             info.addView(t);
             info.addView(d);
             card.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
@@ -685,20 +815,58 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
             del.setPadding(dp(10), dp(6), dp(6), dp(6));
             del.setOnClickListener(v -> {
                 ChatStorage.deletePlan(this, p.id);
-                renderPlansList();
-                refreshStatus();
+                renderPlansAndNotes();
+                refreshBentoCards();
             });
             card.addView(del);
             plansContainer.addView(card);
         }
 
-        if (shown == 0) {
+        if (shownPlans == 0) {
             TextView empty = new TextView(this);
-            empty.setText("Aktif hatırlatıcı yok.\n\"Her gün 08:30'da ilaç içmeyi hatırlat\" yazabilir veya + Plan Ekle'ye basabilirsin.");
+            empty.setText("Aktif hatırlatıcı yok. \"Her gün 08:30'da ilaç hatırlat\" diyebilir veya + Plan'a basabilirsin.");
             empty.setTextColor(0xFF94A3B8);
-            empty.setTextSize(13);
-            empty.setPadding(dp(8), dp(20), dp(8), dp(20));
+            empty.setTextSize(12);
+            empty.setPadding(dp(4), dp(8), dp(4), dp(14));
             plansContainer.addView(empty);
+        }
+
+        List<ChatStorage.Note> notes = ChatStorage.loadNotes(this);
+        if (!notes.isEmpty()) {
+            TextView nh = new TextView(this);
+            nh.setText("📝 Hızlı Notlarım");
+            nh.setTextColor(0xFF06B6D4);
+            nh.setTextSize(14);
+            nh.setTypeface(null, android.graphics.Typeface.BOLD);
+            nh.setPadding(dp(2), dp(12), dp(2), dp(8));
+            plansContainer.addView(nh);
+
+            for (ChatStorage.Note n : notes) {
+                LinearLayout card = new LinearLayout(this);
+                card.setBackgroundResource(R.drawable.bg_hud_card);
+                card.setPadding(dp(14), dp(11), dp(14), dp(11));
+                card.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+                lp.bottomMargin = dp(8);
+                card.setLayoutParams(lp);
+
+                TextView nt = new TextView(this);
+                nt.setText(n.text);
+                nt.setTextColor(0xFFF8FAFC);
+                nt.setTextSize(13);
+                card.addView(nt, new LinearLayout.LayoutParams(0, -2, 1));
+
+                TextView del = new TextView(this);
+                del.setText("Sil");
+                del.setTextColor(0xFFEF4444);
+                del.setPadding(dp(10), dp(4), dp(4), dp(4));
+                del.setOnClickListener(v -> {
+                    ChatStorage.deleteNote(this, n.id);
+                    renderPlansAndNotes();
+                });
+                card.addView(del);
+                plansContainer.addView(card);
+            }
         }
     }
 
@@ -710,24 +878,24 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
         for (ChatStorage.Session s : sessions) {
             boolean isCurrent = activeSession != null && s.id.equals(activeSession.id);
             LinearLayout card = new LinearLayout(this);
-            card.setBackgroundResource(isCurrent ? R.drawable.bg_composer : R.drawable.bg_ai_response_card);
-            card.setPadding(dp(14), dp(12), dp(14), dp(12));
+            card.setBackgroundResource(isCurrent ? R.drawable.bg_dock_pill : R.drawable.bg_bento_card);
+            card.setPadding(dp(12), dp(10), dp(12), dp(10));
             card.setOrientation(LinearLayout.HORIZONTAL);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.bottomMargin = dp(8);
+            lp.bottomMargin = dp(6);
             card.setLayoutParams(lp);
 
             LinearLayout info = new LinearLayout(this);
             info.setOrientation(LinearLayout.VERTICAL);
             TextView t = new TextView(this);
             t.setText((isCurrent ? "✦ " : "") + s.title);
-            t.setTextColor(isCurrent ? 0xFF10B981 : 0xFFF8FAFC);
-            t.setTextSize(14);
+            t.setTextColor(isCurrent ? 0xFF06B6D4 : 0xFFF8FAFC);
+            t.setTextSize(13);
             t.setTypeface(null, android.graphics.Typeface.BOLD);
             TextView sub = new TextView(this);
-            sub.setText(s.messages.size() + " mesaj · " + fmt.format(new Date(s.updatedAt)));
+            sub.setText(s.messages.size() + " kayıt · " + fmt.format(new Date(s.updatedAt)));
             sub.setTextColor(0xFF94A3B8);
-            sub.setTextSize(11);
+            sub.setTextSize(10);
             info.addView(t);
             info.addView(sub);
             card.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
@@ -735,13 +903,12 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
             card.setOnClickListener(v -> {
                 ChatStorage.setActiveSessionId(this, s.id);
                 setupChat();
-                selectPage(0);
             });
 
             TextView del = new TextView(this);
             del.setText("Sil");
             del.setTextColor(0xFFEF4444);
-            del.setPadding(dp(10), dp(6), dp(6), dp(6));
+            del.setPadding(dp(8), dp(4), dp(4), dp(4));
             del.setOnClickListener(v -> {
                 ChatStorage.deleteSession(this, s.id);
                 setupChat();
@@ -755,7 +922,8 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
     private void startNewChat() {
         activeSession = ChatStorage.createNewSession(this);
         setupChat();
-        selectPage(0);
+        renderChatsList();
+        resetIdleOrbState();
     }
 
     private void startVoiceCapture() {
@@ -764,75 +932,12 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_PERMISSIONS);
             return;
         }
-        WakeWordService.pauseListening(this);
-        voiceListening = true;
-
-        if (SpeechRecognizer.isRecognitionAvailable(this)) {
-            startInlineSpeechRecognizer();
-        } else {
-            launchVoiceIntentFallback();
+        if (voiceManager.isActive()) {
+            voiceManager.stop();
+            resetIdleOrbState();
+            return;
         }
-    }
-
-    private void startInlineSpeechRecognizer() {
-        try {
-            if (inlineRecognizer != null) inlineRecognizer.destroy();
-            inlineRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
-            inlineRecognizer.setRecognitionListener(new RecognitionListener() {
-                @Override public void onReadyForSpeech(Bundle params) {
-                    setAiState(awaitingYesNo ? "Evet mi Hayır mı?" : "Dinliyorum…", "Konuşmaya başlayabilirsin", AiOrbView.MODE_LISTENING);
-                }
-                @Override public void onBeginningOfSpeech() {}
-                @Override public void onRmsChanged(float rmsdB) { aiOrb.setVoiceEnergy(rmsdB); }
-                @Override public void onBufferReceived(byte[] buffer) {}
-                @Override public void onEndOfSpeech() {
-                    setAiState("İşleniyor…", "Sesin çözümleniyor", AiOrbView.MODE_THINKING);
-                }
-                @Override public void onError(int error) {
-                    voiceListening = false;
-                    setAiState("Rota AI · Komut Bekleniyor", "Konuşmak için küreye dokun veya aşağıya yaz", AiOrbView.MODE_IDLE);
-                    WakeWordService.resumeListening(MainActivity.this);
-                    if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-                        Toast.makeText(MainActivity.this, "Ses algılanamadı.", Toast.LENGTH_SHORT).show();
-                    } else {
-                        launchVoiceIntentFallback();
-                    }
-                }
-                @Override public void onResults(Bundle results) {
-                    voiceListening = false;
-                    setAiState("Rota AI · Komut Bekleniyor", "Konuşmak için küreye dokun veya aşağıya yaz", AiOrbView.MODE_IDLE);
-                    WakeWordService.resumeListening(MainActivity.this);
-                    ArrayList<String> list = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    if (list != null && !list.isEmpty()) sendUserCommand(list.get(0));
-                }
-                @Override public void onPartialResults(Bundle partialResults) {
-                    ArrayList<String> list = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    if (list != null && !list.isEmpty()) txtAiSub.setText("\"" + list.get(0) + "\"");
-                }
-                @Override public void onEvent(int eventType, Bundle params) {}
-            });
-            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
-                    .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-            inlineRecognizer.startListening(intent);
-        } catch (Exception e) {
-            launchVoiceIntentFallback();
-        }
-    }
-
-    private void launchVoiceIntentFallback() {
-        try {
-            Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
-                    .putExtra(RecognizerIntent.EXTRA_PROMPT, "Rota seni dinliyor");
-            startActivityForResult(i, REQ_VOICE_INTENT);
-        } catch (Exception e) {
-            voiceListening = false;
-            WakeWordService.resumeListening(this);
-            appendChat("assistant", "Sesle yazma servisi cihazda bulunamadı.", "Ses", "reply");
-        }
+        voiceManager.start();
     }
 
     private void showSettingsDialog() {
@@ -843,7 +948,7 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
         sv.addView(box);
 
         TextView info = new TextView(this);
-        info.setText("Çevrimiçi Yapay Zekâ Sağlayıcısı (Ekran Vision için Gemini veya OpenAI önerilir):");
+        info.setText("Çevrimiçi Yapay Zekâ & Ses Motoru Ayarları:");
         info.setTextSize(12);
         info.setTextColor(0xFF94A3B8);
         box.addView(info);
@@ -899,14 +1004,30 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
         });
 
+        TextView micLbl = new TextView(this);
+        micLbl.setText("\nMikrofon Ses Algılama Motoru:");
+        micLbl.setTextSize(12);
+        micLbl.setTextColor(0xFF94A3B8);
+        box.addView(micLbl);
+
+        String[] micEngines = {SecureKeyStore.MIC_AUTO, SecureKeyStore.MIC_VOSK, SecureKeyStore.MIC_ANDROID};
+        String[] micLabels = {"Otomatik (Önce Android + Çevrimdışı Vosk Yedekli)", "Sadece Çevrimdışı Türkçe Vosk (Her telefonda çalışır)", "Sadece Google/Android Ses"};
+        Spinner micSpin = new Spinner(this);
+        micSpin.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, micLabels));
+        String curMic = SecureKeyStore.getMicEngine(this);
+        for (int i = 0; i < micEngines.length; i++) {
+            if (micEngines[i].equals(curMic)) micSpin.setSelection(i);
+        }
+        box.addView(micSpin);
+
         TextView testResult = new TextView(this);
         testResult.setPadding(0, dp(8), 0, dp(8));
         testResult.setTextSize(12);
-        testResult.setTextColor(0xFF38BDF8);
+        testResult.setTextColor(0xFF06B6D4);
         box.addView(testResult);
 
         Button testBtn = new Button(this);
-        testBtn.setText("Bağlantıyı Test Et");
+        testBtn.setText("AI Bağlantısını Test Et");
         testBtn.setOnClickListener(v -> {
             String p = providers[spinner.getSelectedItemPosition()];
             testResult.setText("Test ediliyor…");
@@ -916,7 +1037,7 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
         box.addView(testBtn);
 
         new AlertDialog.Builder(this)
-                .setTitle("Rota AI Ayarları")
+                .setTitle("Rota OS Ayarları")
                 .setView(sv)
                 .setNegativeButton("Kapat", null)
                 .setNeutralButton("Anahtarı Sil", (d, w) -> {
@@ -931,6 +1052,7 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
                         String m = modelIn.getText().toString().trim();
                         SecureKeyStore.setModel(this, m.isEmpty() ? SecureKeyStore.defaultModelFor(p) : m);
                         SecureKeyStore.setCustomUrl(this, urlIn.getText().toString());
+                        SecureKeyStore.setMicEngine(this, micEngines[micSpin.getSelectedItemPosition()]);
                         refreshStatus();
                         Toast.makeText(this, "Ayarlar kaydedildi", Toast.LENGTH_SHORT).show();
                     } catch (Exception e) {
@@ -948,20 +1070,20 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
         sv.addView(box);
 
         TextView desc = new TextView(this);
-        desc.setText("Şarj Dostu Uyandırma Seçenekleri:\n• Yüzen Mini Küre: 0% mikrofon pili harcar! Herhangi bir uygulamanın üstünde durur, dokununca ekranı görüp Gemini tarzı açılır.\n• Düşük Güç 'Hey Rota': Yalnızca konuşma sesi algılandığında çevrimdışı kelime kontrolü yapar; komut dışındaki sesleri dinlemez/kaydetmez.");
+        desc.setText("• Yüzen Mini Küre (ÖNERİLEN): Arka planda 0% mikrofon kullanır (Android yeşil mikrofon ışığı yanmaz!). Her uygulamanın kenarında durur, dokununca açılır.\n• Arka Plan Sesli Uyandırma ('Hey Rota'): Mikrofonu bekletir (yeşil mikrofon ışığı görünür). İstemezseniz kapalı tutun.");
         desc.setTextSize(12);
         desc.setTextColor(0xFF94A3B8);
         box.addView(desc);
 
         CheckBox swOrb = new CheckBox(this);
-        swOrb.setText("Yüzen Mini Küre (0% Mikrofon Pili · Önerilen)");
+        swOrb.setText("Yüzen Mini Küre (0% Mic · Yeşil Işık Yok · Önerilen)");
         swOrb.setTextColor(0xFFF8FAFC);
         swOrb.setChecked(SecureKeyStore.isFloatingOrbEnabled(this));
         swOrb.setPadding(0, dp(10), 0, dp(6));
         box.addView(swOrb);
 
         CheckBox swWake = new CheckBox(this);
-        swWake.setText("Düşük Güç Sesli Uyandırma (\"Hey Rota\")");
+        swWake.setText("Arka Plan 'Hey Rota' Dinleme (Yeşil Mic Işığını Yakar)");
         swWake.setTextColor(0xFFF8FAFC);
         swWake.setChecked(SecureKeyStore.isWakeEnabled(this));
         swWake.setPadding(0, dp(6), 0, dp(6));
@@ -975,7 +1097,7 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
         box.addView(phrasesIn);
 
         Button overlayBtn = new Button(this);
-        overlayBtn.setText("Diğer Uygulamaların Üstünde Açılma İzni Ver");
+        overlayBtn.setText("Üstte Gösterme İzni Ver (Yüzen Küre İçin)");
         overlayBtn.setOnClickListener(v -> {
             try {
                 startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -1011,7 +1133,7 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
                     SecureKeyStore.setFloatingOrbEnabled(this, orbOn);
                     if (orbOn) {
                         if (!Settings.canDrawOverlays(this)) {
-                            Toast.makeText(this, "Yüzen Küre için Üstte Gösterme izni verin.", Toast.LENGTH_LONG).show();
+                            Toast.makeText(this, "Üstte Gösterme iznini açın.", Toast.LENGTH_LONG).show();
                             startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                                     Uri.parse("package:" + getPackageName())));
                         } else {
@@ -1044,13 +1166,11 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
                 .setMessage("Durum: " + (active ? "AKTİF ✅" : "KAPALI")
                         + "\n\nBu izin açıldığında Rota:\n"
                         + "• Bulunduğun ekrandaki yazıları okuyup çevirebilir\n"
-                        + "• Ekranda istediğin videoyu veya butonu bulup tıklayabilir\n"
+                        + "• Ekrandaki videoyu/butonu bulup tıklayabilir, reklamı atlayabilir\n"
                         + "• VPN başlatma, Bluetooth bağlantısı ve onay sonrası WhatsApp Gönder işlemini otomatik tamamlayabilir")
                 .setNegativeButton("Kapat", null)
                 .setPositiveButton("Erişilebilirlik Ayarını Aç", (d, w) -> {
-                    try {
-                        startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-                    } catch (Exception ignored) {}
+                    try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); } catch (Exception ignored) {}
                 })
                 .show();
     }
@@ -1077,15 +1197,6 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_VOICE_INTENT) {
-            voiceListening = false;
-            WakeWordService.resumeListening(this);
-            if (resultCode == RESULT_OK && data != null) {
-                ArrayList<String> res = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-                if (res != null && !res.isEmpty()) sendUserCommand(res.get(0));
-            }
-            return;
-        }
         if (requestCode == REQ_CONTACT_PICK && resultCode == RESULT_OK && data != null && data.getData() != null) {
             try (android.database.Cursor cur = getContentResolver().query(data.getData(),
                     new String[]{ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER},
@@ -1145,7 +1256,7 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        voiceManager.destroy();
         if (tts != null) try { tts.shutdown(); } catch (Exception ignored) {}
-        if (inlineRecognizer != null) try { inlineRecognizer.destroy(); } catch (Exception ignored) {}
     }
 }
