@@ -15,16 +15,16 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Multi-provider Online AI Client using OkHttp.
- * Supports Google Gemini, OpenAI, Groq, and Custom OpenAI-compatible endpoints with tool calling.
+ * Multi-provider Online AI Client with Multimodal Screen Vision + Full Android Tool Calling.
+ * Supports Google Gemini, OpenAI, Groq, and Custom OpenAI-compatible endpoints.
  */
 public final class OnlineAiClient {
     private static final MediaType JSON_MEDIA = MediaType.get("application/json; charset=utf-8");
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
     private static final OkHttpClient HTTP = new OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(35, TimeUnit.SECONDS)
-            .writeTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(40, TimeUnit.SECONDS)
+            .writeTimeout(20, TimeUnit.SECONDS)
             .build();
 
     public interface Callback {
@@ -51,7 +51,8 @@ public final class OnlineAiClient {
         this.context = context.getApplicationContext();
     }
 
-    public void ask(List<ChatStorage.Message> history, String localTime, String installedAppsSample, Callback callback) {
+    public void ask(List<ChatStorage.Message> history, String localTime, String installedAppsSample,
+                    String screenContextText, String screenshotBase64, Callback callback) {
         IO.execute(() -> {
             try {
                 String provider = SecureKeyStore.getProvider(context);
@@ -61,7 +62,7 @@ public final class OnlineAiClient {
 
                 if (!SecureKeyStore.PROVIDER_CUSTOM.equals(provider) && key.isEmpty()) {
                     callback.onResult(new Result(
-                            "Çevrimiçi AI için Ayarlar'dan bir API anahtarı eklemelisin (Gemini veya Groq ücretsiz anahtar alabilirsin).",
+                            "Çevrimiçi AI için Ayarlar'dan API anahtarı eklemelisin (Gemini veya Groq ücretsiz anahtar alabilirsin).",
                             "", "", true));
                     return;
                 }
@@ -72,10 +73,10 @@ public final class OnlineAiClient {
                     return;
                 }
 
-                String sysPrompt = buildSystemPrompt(localTime, installedAppsSample);
+                String sysPrompt = buildSystemPrompt(localTime, installedAppsSample, screenContextText);
                 Result res = SecureKeyStore.PROVIDER_GEMINI.equals(provider)
-                        ? callGemini(key, model, sysPrompt, history)
-                        : callOpenAiCompatible(provider, key, model, customUrl, sysPrompt, history);
+                        ? callGemini(key, model, sysPrompt, history, screenContextText, screenshotBase64)
+                        : callOpenAiCompatible(provider, key, model, customUrl, sysPrompt, history, screenContextText, screenshotBase64);
                 callback.onResult(res);
             } catch (SocketTimeoutException te) {
                 callback.onResult(new Result(
@@ -98,8 +99,9 @@ public final class OnlineAiClient {
                 List<ChatStorage.Message> ping = java.util.Collections.singletonList(
                         new ChatStorage.Message("user", "Sadece 'Bağlantı başarılı' yaz.", System.currentTimeMillis(), ""));
                 Result res = SecureKeyStore.PROVIDER_GEMINI.equals(provider)
-                        ? callGemini(apiKey.trim(), useModel, "Kısa Türkçe yanıt ver.", ping)
-                        : callOpenAiCompatible(provider, apiKey.trim(), useModel, customUrl.trim(), "Kısa Türkçe yanıt ver.", ping);
+                        ? callGemini(apiKey.trim(), useModel, "Kısa Türkçe yanıt ver.", ping, "", "")
+                        : callOpenAiCompatible(provider, apiKey.trim(), useModel, customUrl.trim(),
+                                "Kısa Türkçe yanıt ver.", ping, "", "");
                 callback.onResult(res);
             } catch (Exception e) {
                 callback.onResult(new Result("Hata: " + e.getMessage(), "", "", true));
@@ -107,21 +109,28 @@ public final class OnlineAiClient {
         });
     }
 
-    private String buildSystemPrompt(String localTime, String installedAppsSample) {
+    private String buildSystemPrompt(String localTime, String installedAppsSample, String screenContextText) {
         boolean acc = RotaAccessibilityService.isRunning();
-        return "Sen Rota'sın: Türkçe konuşan, modern, hızlı ve akıllı Android telefon asistanı. "
+        boolean handsFree = SecureKeyStore.isHandsFreeEnabled(context);
+        return "Sen Rota AI 3.0'sın: Türkçe konuşan, son derece akıllı, modern Android telefon asistanı. "
                 + "Şu anki yerel zaman: " + localTime + ". "
-                + "Erişilebilirlik (uygulama içi dokunma/yazma/kaydırma) durumu: " + (acc ? "AKTİF" : "KAPALI") + ". "
-                + "Telefondaki bazı yüklü uygulama/oyun örnekleri: " + installedAppsSample + ". "
+                + "Erişilebilirlik (ekran okuma, tıklama, kaydırma, VPN/Bluetooth otomasyonu): " + (acc ? "AKTİF" : "KAPALI") + ". "
+                + "Elsiz Mod: " + (handsFree ? "AÇIK" : "KAPALI") + ". "
+                + "Yüklü bazı uygulama/oyunlar: " + installedAppsSample + ". "
+                + (screenContextText != null && !screenContextText.isEmpty()
+                    ? "\nKullanıcının şu an baktığı ekrandan alınan bilgiler:\n" + screenContextText + "\n"
+                    : "")
                 + "Kurallar:\n"
-                + "1) Kısa, net ve doğal Türkçe yanıt ver.\n"
-                + "2) Kullanıcı uygulama/oyun açmak, YouTube/Spotify/Google/Harita/Play Store'da arama yapmak, WhatsApp mesajı hazırlamak, telefon araması yapmak, SMS göndermek, hatırlatıcı/alarm/zamanlayıcı kurmak, el feneri/ayarlar açmak veya açık uygulamada tıklama/yazma/kaydırma yapmak isterse uygun aracı (tool) çağır.\n"
-                + "3) WhatsApp mesajı veya SMS için kişi adı ve mesaj metni gerekliyse ikisini de doldur; metin belirsizse respond_to_user ile kısaca sor.\n"
-                + "4) Hatırlatıcılarda mümkünse minutes_from_now veya ISO-8601 when_iso değerini doğru hesapla.\n"
-                + "5) Yapamadığın bir şey varsa dürüstçe söyle, uydurma.";
+                + "1) Kısa, net, doğal Türkçe yanıt ver.\n"
+                + "2) Kullanıcı uygulama/oyun açmak, YouTube/Spotify/Google/Harita/Play Store'da aramak, müzik çalmak/şarkı değiştirmek, Bluetooth'a bağlanmak, VPN başlatmak, duvar kağıdı ayarlamak, WhatsApp mesajı/SMS/arama yapmak, günlük veya tek seferlik hatırlatıcı/alarm/zamanlayıcı kurmak, el feneri açmak veya açık ekranda tıklama/yazma/kaydırma/video bulma yapmak isterse uygun aracı (tool) çağır.\n"
+                + "3) Kullanıcı 'ekrandaki yazıyı çevir' veya 'ekranda ne var' derse, verilen ekran bilgisi veya ekran görüntüsünü kullanarak doğrudan Türkçe çeviriyi/özeti respond_to_user veya normal metin olarak ver.\n"
+                + "4) Kullanıcı 'ekrandaki ... videoyu bul' veya 'ekrandaki ... tıkla' derse ui_automate(find_and_open, text=...) veya click_text çağır.\n"
+                + "5) 'Her gün saat HH:MM' hatırlatıcılarında repeat='daily' kullan.\n"
+                + "6) WhatsApp/SMS için alıcı ve mesaj belirgin olmalı; eksikse kısaca sor.";
     }
 
-    private Result callGemini(String key, String model, String sysPrompt, List<ChatStorage.Message> history) throws Exception {
+    private Result callGemini(String key, String model, String sysPrompt, List<ChatStorage.Message> history,
+                              String screenContextText, String screenshotBase64) throws Exception {
         String url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + key;
 
         JSONObject root = new JSONObject();
@@ -135,17 +144,30 @@ public final class OnlineAiClient {
             ChatStorage.Message m = history.get(i);
             if (m.content == null || m.content.trim().isEmpty()) continue;
             String role = "user".equals(m.role) ? "user" : "model";
-            // Gemini requires conversation history to start with a user turn
             if (contents.length() == 0 && !"user".equals(role)) continue;
+
+            boolean isLastUser = (i == history.size() - 1) && "user".equals(role);
             if (role.equals(lastRole) && contents.length() > 0) {
                 JSONObject prev = contents.getJSONObject(contents.length() - 1);
                 JSONArray prevParts = prev.getJSONArray("parts");
                 String prevText = prevParts.getJSONObject(0).optString("text", "");
                 prevParts.getJSONObject(0).put("text", prevText + "\n" + m.content);
+                if (isLastUser && screenshotBase64 != null && !screenshotBase64.isEmpty()) {
+                    prevParts.put(new JSONObject().put("inlineData",
+                            new JSONObject().put("mimeType", "image/jpeg").put("data", screenshotBase64)));
+                }
             } else {
-                contents.put(new JSONObject()
-                        .put("role", role)
-                        .put("parts", new JSONArray().put(new JSONObject().put("text", m.content))));
+                JSONArray parts = new JSONArray();
+                String textPayload = m.content;
+                if (isLastUser && screenContextText != null && !screenContextText.isEmpty()) {
+                    textPayload = m.content + "\n\n[Aktif Ekran Verisi]\n" + screenContextText;
+                }
+                parts.put(new JSONObject().put("text", textPayload));
+                if (isLastUser && screenshotBase64 != null && !screenshotBase64.isEmpty()) {
+                    parts.put(new JSONObject().put("inlineData",
+                            new JSONObject().put("mimeType", "image/jpeg").put("data", screenshotBase64)));
+                }
+                contents.put(new JSONObject().put("role", role).put("parts", parts));
                 lastRole = role;
             }
         }
@@ -196,7 +218,8 @@ public final class OnlineAiClient {
     }
 
     private Result callOpenAiCompatible(String provider, String key, String model, String customUrl,
-                                        String sysPrompt, List<ChatStorage.Message> history) throws Exception {
+                                        String sysPrompt, List<ChatStorage.Message> history,
+                                        String screenContextText, String screenshotBase64) throws Exception {
         String url;
         if (SecureKeyStore.PROVIDER_GROQ.equals(provider)) {
             url = "https://api.groq.com/openai/v1/chat/completions";
@@ -206,6 +229,8 @@ public final class OnlineAiClient {
             url = "https://api.openai.com/v1/chat/completions";
         }
 
+        boolean supportsVision = SecureKeyStore.PROVIDER_OPENAI.equals(provider) && screenshotBase64 != null && !screenshotBase64.isEmpty();
+
         JSONObject root = new JSONObject();
         root.put("model", model);
         JSONArray msgs = new JSONArray();
@@ -213,9 +238,22 @@ public final class OnlineAiClient {
         int start = Math.max(0, history.size() - 14);
         for (int i = start; i < history.size(); i++) {
             ChatStorage.Message m = history.get(i);
-            msgs.put(new JSONObject()
-                    .put("role", "user".equals(m.role) ? "user" : "assistant")
-                    .put("content", m.content));
+            if (m.content == null || m.content.trim().isEmpty()) continue;
+            String role = "user".equals(m.role) ? "user" : "assistant";
+            boolean isLastUser = (i == history.size() - 1) && "user".equals(role);
+            if (isLastUser && supportsVision) {
+                JSONArray contentArr = new JSONArray();
+                String textPayload = screenContextText != null && !screenContextText.isEmpty()
+                        ? m.content + "\n\n[Aktif Ekran Verisi]\n" + screenContextText : m.content;
+                contentArr.put(new JSONObject().put("type", "text").put("text", textPayload));
+                contentArr.put(new JSONObject().put("type", "image_url")
+                        .put("image_url", new JSONObject().put("url", "data:image/jpeg;base64," + screenshotBase64)));
+                msgs.put(new JSONObject().put("role", role).put("content", contentArr));
+            } else {
+                String textPayload = isLastUser && screenContextText != null && !screenContextText.isEmpty()
+                        ? m.content + "\n\n[Aktif Ekran Verisi]\n" + screenContextText : m.content;
+                msgs.put(new JSONObject().put("role", role).put("content", textPayload));
+            }
         }
         root.put("messages", msgs);
 
@@ -337,51 +375,73 @@ public final class OnlineAiClient {
     private ToolDef[] toolDefs() {
         return new ToolDef[]{
                 new ToolDef("respond_to_user",
-                        "Kullanıcıya kısa Türkçe yanıt ver veya eksik bilgi sor.",
+                        "Kullanıcıya kısa Türkçe yanıt, ekran çevirisi veya özet ver.",
                         new String[]{"message"}, new String[]{"string"},
-                        new String[]{"Kullanıcıya gösterilecek yanıt"}, new String[]{"message"}),
+                        new String[]{"Kullanıcıya gösterilecek Türkçe yanıt"}, new String[]{"message"}),
                 new ToolDef("open_app",
                         "Telefonda yüklü herhangi bir uygulamayı veya oyunu aç.",
                         new String[]{"app_name"}, new String[]{"string"},
-                        new String[]{"Uygulama veya oyun adı (örn: WhatsApp, PUBG, YouTube, Brawl Stars)"}, new String[]{"app_name"}),
+                        new String[]{"Uygulama veya oyun adı"}, new String[]{"app_name"}),
                 new ToolDef("search_in_app",
                         "YouTube, Spotify, Google, Chrome, Haritalar, Play Store veya başka bir uygulamada arama yap.",
                         new String[]{"app_name", "query"}, new String[]{"string", "string"},
-                        new String[]{"Uygulama adı", "Aranacak kelime veya cümle"}, new String[]{"app_name", "query"}),
+                        new String[]{"Uygulama adı", "Aranacak kelime"}, new String[]{"app_name", "query"}),
+                new ToolDef("media_control",
+                        "Müzik çal veya şarkıyı değiştir: play_song, next, previous, pause, play, toggle.",
+                        new String[]{"command", "song_query"}, new String[]{"string", "string"},
+                        new String[]{"play_song, next, previous, pause, play, toggle", "play_song ise şarkı/sanatçı adı"},
+                        new String[]{"command"}),
+                new ToolDef("bluetooth_connect",
+                        "Bluetooth ayarlarını aç ve varsa belirtilen cihaza bağlan.",
+                        new String[]{"device_name"}, new String[]{"string"},
+                        new String[]{"Opsiyonel cihaz adı (örn: AirPods, JBL)"}, new String[]{}),
+                new ToolDef("vpn_connect",
+                        "Telefondaki VPN uygulamasını aç ve bağlantıyı başlat.",
+                        new String[]{"app_name"}, new String[]{"string"},
+                        new String[]{"Opsiyonel VPN uygulama adı (örn: WARP, ProtonVPN)"}, new String[]{}),
+                new ToolDef("set_wallpaper",
+                        "Duvar kağıdı ayarla: source='screen' (aktif ekran görüntüsü), 'gallery' (galeriden seç), 'theme' (renk/tema).",
+                        new String[]{"source", "theme"}, new String[]{"string", "string"},
+                        new String[]{"screen, gallery veya theme", "theme ise tema açıklaması (örn: uzay mor, koyu mavi)"},
+                        new String[]{"source"}),
                 new ToolDef("whatsapp_message",
-                        "WhatsApp'tan bir kişiye mesaj hazırla (önce kullanıcıdan onay istenir).",
+                        "WhatsApp'tan bir kişiye mesaj hazırla (onay alınır; Elsiz Modda sesle Evet/Hayır sorulur).",
                         new String[]{"target", "message"}, new String[]{"string", "string"},
-                        new String[]{"Kişi adı veya telefon numarası", "Gönderilecek mesaj metni"}, new String[]{"target", "message"}),
+                        new String[]{"Kişi adı veya numara", "Mesaj metni"}, new String[]{"target", "message"}),
                 new ToolDef("call_person",
-                        "Normal telefon araması başlat.",
+                        "Telefon araması başlat.",
                         new String[]{"target"}, new String[]{"string"},
-                        new String[]{"Aranacak kişi adı veya telefon numarası"}, new String[]{"target"}),
+                        new String[]{"Kişi adı veya numara"}, new String[]{"target"}),
                 new ToolDef("send_sms",
-                        "SMS mesajı gönder (önce kullanıcıdan onay istenir).",
+                        "SMS mesajı gönder (onay istenir).",
                         new String[]{"target", "message"}, new String[]{"string", "string"},
-                        new String[]{"Kişi adı veya telefon numarası", "SMS metni"}, new String[]{"target", "message"}),
+                        new String[]{"Kişi adı veya numara", "SMS metni"}, new String[]{"target", "message"}),
                 new ToolDef("set_reminder",
-                        "Planlarım listesine bildirim hatırlatıcısı kur.",
-                        new String[]{"title", "when_iso", "minutes_from_now"}, new String[]{"string", "string", "integer"},
-                        new String[]{"Hatırlatma başlığı", "Varsa ISO-8601 tarih saat (örn: 2026-12-10T15:30:00+03:00)", "Varsa kaç dakika sonra kurulacağı"},
+                        "Planlarım listesine tek seferlik veya her gün tekrarlı bildirim hatırlatıcısı kur.",
+                        new String[]{"title", "when_iso", "minutes_from_now", "repeat"},
+                        new String[]{"string", "string", "integer", "string"},
+                        new String[]{"Hatırlatma başlığı", "ISO-8601 tarih saat", "Kaç dakika sonra", "once veya daily (her gün için daily)"},
                         new String[]{"title"}),
                 new ToolDef("set_alarm",
-                        "Telefon saat uygulamasına alarm kur.",
+                        "Saat uygulamasına alarm kur.",
                         new String[]{"hour", "minute", "label"}, new String[]{"integer", "integer", "string"},
-                        new String[]{"Saat (0-23)", "Dakika (0-59)", "Alarm etiketi"}, new String[]{"hour", "minute"}),
+                        new String[]{"Saat (0-23)", "Dakika (0-59)", "Etiket"}, new String[]{"hour", "minute"}),
                 new ToolDef("set_timer",
-                        "Geri sayım zamanlayıcı kur.",
+                        "Zamanlayıcı kur.",
                         new String[]{"seconds", "label"}, new String[]{"integer", "string"},
-                        new String[]{"Toplam saniye", "Etiket"}, new String[]{"seconds"}),
+                        new String[]{"Saniye", "Etiket"}, new String[]{"seconds"}),
+                new ToolDef("hands_free_mode",
+                        "Elsiz modu aç veya kapat.",
+                        new String[]{"enabled"}, new String[]{"boolean"},
+                        new String[]{"true ise açar, false ise kapatır"}, new String[]{"enabled"}),
                 new ToolDef("device_control",
-                        "Cihaz kontrolü yap: flashlight_on, flashlight_off, wifi_settings, bluetooth_settings, open_camera, volume_up, volume_down, mute, go_home, go_back.",
+                        "Cihaz kontrolü: flashlight_on, flashlight_off, wifi_settings, bluetooth_settings, open_camera, volume_up, volume_down, mute, go_home, go_back.",
                         new String[]{"action"}, new String[]{"string"},
                         new String[]{"Kontrol komutu"}, new String[]{"action"}),
                 new ToolDef("ui_automate",
-                        "Açık olan uygulama veya oyunun ekranında etkileşim yap (Erişilebilirlik açıksa): click_text, type_text, scroll_down, scroll_up, back, home.",
+                        "Açık ekranda işlem yap: click_text, find_and_open (video/öğe ara ve tıkla), type_text, scroll_down, scroll_up, back, home.",
                         new String[]{"command", "text"}, new String[]{"string", "string"},
-                        new String[]{"Komut: click_text, type_text, scroll_down, scroll_up, back, home", "Tıklanacak veya yazılacak metin"},
-                        new String[]{"command"})
+                        new String[]{"Komut", "Tıklanacak/bulunacak/yazılacak metin"}, new String[]{"command"})
         };
     }
 }

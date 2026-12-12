@@ -1,5 +1,6 @@
 package com.rota.assistant;
 
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -10,6 +11,7 @@ import android.content.Intent;
 import android.media.AudioAttributes;
 import android.media.RingtoneManager;
 import android.os.Build;
+import java.util.Calendar;
 
 public final class ReminderReceiver extends BroadcastReceiver {
     public static final String CHANNEL = "rota_reminders_v2";
@@ -21,7 +23,13 @@ public final class ReminderReceiver extends BroadcastReceiver {
             title = "Rota hatırlatması";
         }
         int planId = intent.getIntExtra("plan_id", 0);
-        if (planId != 0) {
+        String repeat = intent.getStringExtra("repeat");
+        int hour = intent.getIntExtra("hour", -1);
+        int minute = intent.getIntExtra("minute", -1);
+
+        if (ChatStorage.REPEAT_DAILY.equals(repeat) && planId != 0 && hour >= 0 && minute >= 0) {
+            scheduleNextDailyOccurrence(context, planId, title, hour, minute);
+        } else if (planId != 0) {
             ChatStorage.deletePlan(context, planId);
         }
 
@@ -33,7 +41,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
                     CHANNEL,
                     "Rota Hatırlatıcıları",
                     NotificationManager.IMPORTANCE_HIGH);
-            ch.setDescription("Zamanlanmış plan ve hatırlatıcı bildirimleri");
+            ch.setDescription("Zamanlanmış plan ve günlük tekrarlı hatırlatıcılar");
             ch.enableVibration(true);
             ch.setSound(
                     RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
@@ -58,7 +66,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
 
         Notification notification = builder
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                .setContentTitle("Rota Hatırlatıyor")
+                .setContentTitle(ChatStorage.REPEAT_DAILY.equals(repeat) ? "Rota · Günlük Hatırlatma" : "Rota Hatırlatıyor")
                 .setContentText(title)
                 .setStyle(new Notification.BigTextStyle().bigText(title))
                 .setContentIntent(pi)
@@ -67,5 +75,36 @@ public final class ReminderReceiver extends BroadcastReceiver {
                 .build();
 
         manager.notify((int) (System.currentTimeMillis() & 0x7fffffff), notification);
+    }
+
+    public static void scheduleExactPlanAlarm(Context context, ChatStorage.Plan plan) {
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) return;
+
+        Intent i = new Intent(context, ReminderReceiver.class)
+                .putExtra("title", plan.title)
+                .putExtra("plan_id", plan.id)
+                .putExtra("repeat", plan.repeat)
+                .putExtra("hour", plan.hour)
+                .putExtra("minute", plan.minute);
+        PendingIntent pi = PendingIntent.getBroadcast(
+                context, plan.id, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        try {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, plan.at, pi);
+        } catch (Exception ignored) {}
+    }
+
+    private static void scheduleNextDailyOccurrence(Context context, int id, String title, int hour, int minute) {
+        Calendar cal = Calendar.getInstance();
+        cal.add(Calendar.DAY_OF_YEAR, 1);
+        cal.set(Calendar.HOUR_OF_DAY, hour);
+        cal.set(Calendar.MINUTE, minute);
+        cal.set(Calendar.SECOND, 0);
+        cal.set(Calendar.MILLISECOND, 0);
+        long nextAt = cal.getTimeInMillis();
+        ChatStorage.Plan nextPlan = new ChatStorage.Plan(id, title, nextAt, ChatStorage.REPEAT_DAILY, hour, minute);
+        ChatStorage.addOrUpdatePlan(context, nextPlan);
+        scheduleExactPlanAlarm(context, nextPlan);
     }
 }

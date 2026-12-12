@@ -11,8 +11,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Fast, offline Turkish NLU command parser.
- * Executes common commands immediately without waiting on network, and falls back to OnlineAiClient for free-form AI.
+ * Fast Turkish offline NLU parser handling system controls, media, Bluetooth, VPN,
+ * wallpaper, daily/once reminders, screen actions, and apps/games before network AI.
  */
 public final class LocalCommandEngine {
     public static final class ParsedCommand {
@@ -34,6 +34,12 @@ public final class LocalCommandEngine {
         if (q.isEmpty()) return null;
 
         try {
+            // Hands-Free mode toggle
+            if (q.contains("elsiz mod") || q.contains("eller serbest")) {
+                boolean off = q.contains("kapat") || q.contains("cik") || q.contains("durdur");
+                return new ParsedCommand("hands_free_mode", new JSONObject().put("enabled", !off));
+            }
+
             // Simple system queries
             if (q.equals("saat kac") || q.equals("saat ne")) {
                 return new ParsedCommand("local_time", new JSONObject());
@@ -54,6 +60,69 @@ public final class LocalCommandEngine {
                 return new ParsedCommand("show_apps", new JSONObject());
             }
 
+            // Screen translate / describe (needs Online AI + Screen context, let it route to OnlineAI unless handled as screen_action)
+            if (q.contains("ekrandaki") && (q.contains("bul") || q.contains("tikla") || q.contains("ac"))) {
+                Matcher scrFind = Pattern.compile("ekrandaki\\s+(.+?)\\s+(?:videosunu\\s+|videoyu\\s+|butonunu\\s+)?(bul|tikla|ac)$").matcher(q);
+                if (scrFind.find()) {
+                    String target = preserveTurkishQuery(trimmed, scrFind.group(1).replaceAll("\\b(bana|su|o|videoyu|yaziyi)\\b", "").trim());
+                    if (!target.isEmpty() && !q.contains("cevir")) {
+                        return new ParsedCommand("ui_automate", new JSONObject()
+                                .put("command", "find_and_open")
+                                .put("text", target));
+                    }
+                }
+            }
+
+            // Wallpaper commands
+            if (q.contains("duvar kagid")) {
+                if (q.contains("ekran") || q.contains("bunu") || q.contains("sunu")) {
+                    return new ParsedCommand("set_wallpaper", new JSONObject().put("source", "screen"));
+                }
+                if (q.contains("uzay") || q.contains("kirmizi") || q.contains("mavi") || q.contains("mor")
+                        || q.contains("altin") || q.contains("yesil") || q.contains("neon")) {
+                    return new ParsedCommand("set_wallpaper", new JSONObject()
+                            .put("source", "theme")
+                            .put("theme", trimmed));
+                }
+                return new ParsedCommand("set_wallpaper", new JSONObject().put("source", "gallery"));
+            }
+
+            // VPN launch & connect
+            if (q.contains("vpn") || (q.contains("warp") && (q.contains("baglan") || q.contains("baslat") || q.contains("ac")))) {
+                String hint = q.contains("warp") ? "warp" : q.contains("proton") ? "proton" : q.contains("nord") ? "nord" : "";
+                return new ParsedCommand("vpn_connect", new JSONObject().put("app_name", hint));
+            }
+
+            // Bluetooth connect
+            if (q.contains("bluetooth") || q.contains("blutut") || q.contains("blutoot")) {
+                String dev = q.replaceAll(".*\\b(bluetooth|blutut|blutoot)(?:'?[ae]|a)?\\s*", "")
+                        .replaceAll("\\b(baglan|ac|cihazina|cihaza)\\b", "")
+                        .trim();
+                return new ParsedCommand("bluetooth_connect", new JSONObject().put("device_name", dev));
+            }
+
+            // Media / Song control
+            if (q.contains("sarkiyi degistir") || q.contains("sonraki sarki") || q.contains("siradaki sarki")
+                    || q.contains("muzigi degistir") || q.contains("sarkiyi gec")) {
+                return new ParsedCommand("media_control", new JSONObject().put("command", "next"));
+            }
+            if (q.contains("onceki sarki") || q.contains("onceki muzik")) {
+                return new ParsedCommand("media_control", new JSONObject().put("command", "previous"));
+            }
+            if (q.contains("sarkiyi durdur") || q.contains("muzigi durdur")) {
+                return new ParsedCommand("media_control", new JSONObject().put("command", "pause"));
+            }
+            if (q.equals("sarkiyi ac") || q.equals("muzigi ac") || q.contains("muzigi devam")) {
+                return new ParsedCommand("media_control", new JSONObject().put("command", "play"));
+            }
+            Matcher songM = Pattern.compile("^(.+?)\\s+(?:sarkisini|sarkiyi|parcasini)\\s+(?:ac|cal|oynat)$").matcher(q);
+            if (songM.find()) {
+                String song = preserveTurkishQuery(trimmed, songM.group(1).trim());
+                return new ParsedCommand("media_control", new JSONObject()
+                        .put("command", "play_song")
+                        .put("song_query", song));
+            }
+
             // Flashlight & device controls
             if (q.contains("fener") && (q.contains("ac") || q.contains("yak"))) {
                 return new ParsedCommand("device_control", new JSONObject().put("action", "flashlight_on"));
@@ -63,9 +132,6 @@ public final class LocalCommandEngine {
             }
             if (q.contains("wifi") && q.contains("ayar")) {
                 return new ParsedCommand("device_control", new JSONObject().put("action", "wifi_settings"));
-            }
-            if (q.contains("bluetooth") && q.contains("ayar")) {
-                return new ParsedCommand("device_control", new JSONObject().put("action", "bluetooth_settings"));
             }
             if (q.equals("kamerayi ac") || q.equals("kamera ac")) {
                 return new ParsedCommand("device_control", new JSONObject().put("action", "open_camera"));
@@ -97,7 +163,7 @@ public final class LocalCommandEngine {
                         .put("text", clickM.group(1)));
             }
 
-            // In-app searches: "YouTube'da X ara", "YouTube'dan Tarkan aç", "Spotify'da X çal", "Google'da X ara"
+            // In-app searches: "YouTube'da X ara", "Spotify'dan Duman çal"
             Matcher searchM = Pattern.compile(
                     "^(youtube|yutup|spotify|google|chrome|haritalar|harita|play\\s*store|google\\s*play|instagram|tiktok|trendyol|netflix)(?:'?[dt][ae]n?|\\s+da|\\s+de|\\s+dan|\\s+den|\\s+icinde)?\\s+(.+?)\\s+(ara|bul|cal|ac|izle)$",
                     Pattern.CASE_INSENSITIVE)
@@ -111,7 +177,7 @@ public final class LocalCommandEngine {
                         .put("query", origQuery));
             }
 
-            // WhatsApp message: "WhatsApp'tan Ahmet'e selam naber yaz/gönder"
+            // WhatsApp message
             Matcher wpM = Pattern.compile(
                     "^(?:whatsapp|vatsap|watsap|wp)(?:'?[dt][ae]n|\\s+tan|\\s+dan)?\\s+([^'\\s]+(?:\\s+[^'\\s]+)?)'?(?:ye|ya|e|a|na|ne)\\s+(.+?)(?:\\s+(?:yaz|gonder|ilet|yolla|mesaj at))?$")
                     .matcher(q);
@@ -125,7 +191,29 @@ public final class LocalCommandEngine {
                 }
             }
 
-            // Relative reminder: "10 dakika sonra ilacımı al hatırlat"
+            // Daily recurring reminder: "her gün saat 08:30'da ilaç içmeyi hatırlat" or "bana 21:00 için her gün hatırlatıcı koy"
+            if (q.contains("her gun") && (q.contains("hatirlat") || q.contains("hatirlatici"))) {
+                Matcher hm = Pattern.compile("(\\d{1,2})[:.](\\d{2})").matcher(q);
+                if (hm.find()) {
+                    int h = Math.min(23, Integer.parseInt(hm.group(1)));
+                    int m = Math.min(59, Integer.parseInt(hm.group(2)));
+                    String cleaned = q.replaceAll("(\\d{1,2})[:.](\\d{2})(?:'?[dt][ae]|\\s+icin)?", "")
+                            .replaceAll("\\b(bana|her|gun|saat|icin|hatirlat|hatirlatici|koy|kur|ekle)\\b", "")
+                            .replaceAll("\\s+", " ").trim();
+                    String title = cleaned.isEmpty() ? "Günlük Hatırlatma" : preserveTurkishQuery(trimmed, cleaned);
+                    ZoneId zone = ZoneId.systemDefault();
+                    ZonedDateTime targetDt = ZonedDateTime.of(LocalDate.now(zone), LocalTime.of(h, m), zone);
+                    if (!targetDt.isAfter(ZonedDateTime.now(zone))) {
+                        targetDt = targetDt.plusDays(1);
+                    }
+                    return new ParsedCommand("set_reminder", new JSONObject()
+                            .put("title", title)
+                            .put("when_iso", targetDt.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))
+                            .put("repeat", ChatStorage.REPEAT_DAILY));
+                }
+            }
+
+            // Relative reminder
             Matcher remMin = Pattern.compile(
                     "^(\\d+)\\s*(dakika|dk|saat)\\s+sonra\\s+(.+?)\\s*(?:hatirlat|hatirlatici kur|hatirlatici)?$")
                     .matcher(q);
@@ -136,12 +224,13 @@ public final class LocalCommandEngine {
                 if (title.isEmpty()) title = "Hatırlatma";
                 return new ParsedCommand("set_reminder", new JSONObject()
                         .put("title", title)
-                        .put("minutes_from_now", mins));
+                        .put("minutes_from_now", mins)
+                        .put("repeat", ChatStorage.REPEAT_ONCE));
             }
 
-            // Clock-time reminder: "yarın 09:00'da ders çalışmayı hatırlat" or "saat 16:30'da toplantı hatırlat"
+            // Clock-time reminder
             Matcher remClock = Pattern.compile(
-                    "^(?:(yarin)\\s+)?(?:saat\\s+)?(\\d{1,2})[:.](\\d{2})(?:'?[dt][ae])?\\s+(.+?)\\s*(?:hatirlat|hatirlatici kur)$")
+                    "^(?:(yarin)\\s+)?(?:saat\\s+)?(\\d{1,2})[:.](\\d{2})(?:'?[dt][ae]|\\s+icin)?\\s+(.+?)\\s*(?:hatirlat|hatirlatici kur|hatirlatici koy)$")
                     .matcher(q);
             if (remClock.find()) {
                 boolean tomorrow = remClock.group(1) != null;
@@ -150,17 +239,17 @@ public final class LocalCommandEngine {
                 String title = preserveTurkishQuery(trimmed, remClock.group(4).trim());
                 if (title.isEmpty()) title = "Hatırlatma";
                 ZoneId zone = ZoneId.systemDefault();
-                LocalDate date = LocalDate.now(zone);
-                ZonedDateTime targetDt = ZonedDateTime.of(date, LocalTime.of(h, m), zone);
+                ZonedDateTime targetDt = ZonedDateTime.of(LocalDate.now(zone), LocalTime.of(h, m), zone);
                 if (tomorrow || !targetDt.isAfter(ZonedDateTime.now(zone))) {
                     targetDt = targetDt.plusDays(1);
                 }
                 return new ParsedCommand("set_reminder", new JSONObject()
                         .put("title", title)
-                        .put("when_iso", targetDt.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)));
+                        .put("when_iso", targetDt.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))
+                        .put("repeat", ChatStorage.REPEAT_ONCE));
             }
 
-            // Timer: "5 dakika zamanlayıcı kur"
+            // Timer
             Matcher timerM = Pattern.compile("^(\\d+)\\s*(saniye|sn|dakika|dk)\\s*(?:zamanlayici|sayac)\\s*(?:kur|baslat)?$").matcher(q);
             if (timerM.find()) {
                 int val = Integer.parseInt(timerM.group(1));
@@ -168,7 +257,7 @@ public final class LocalCommandEngine {
                 return new ParsedCommand("set_timer", new JSONObject().put("seconds", secs).put("label", "Rota Zamanlayıcı"));
             }
 
-            // Alarm: "saat 07:30 alarm kur"
+            // Alarm
             Matcher alarmM = Pattern.compile("(\\d{1,2})[:.](\\d{2}).*alarm").matcher(q);
             if (alarmM.find()) {
                 int h = Math.min(23, Integer.parseInt(alarmM.group(1)));
@@ -176,18 +265,18 @@ public final class LocalCommandEngine {
                 return new ParsedCommand("set_alarm", new JSONObject().put("hour", h).put("minute", m).put("label", "Rota Alarmı"));
             }
 
-            // Phone call: "Ahmet'i ara"
+            // Phone call
             Matcher callM = Pattern.compile("^(.+?)(?:'?[yiıuü])?\\s+(?:telefonla\\s+)?ara$").matcher(q);
             if (callM.find() && !q.contains("youtube") && !q.contains("google") && !q.contains("spotify")
-                    && !q.contains("whatsapp") && !q.contains("harita") && !q.contains("play")) {
+                    && !q.contains("whatsapp") && !q.contains("harita") && !q.contains("play") && !q.contains("ekran")) {
                 String target = callM.group(1).trim();
                 if (!target.isEmpty()) {
                     return new ParsedCommand("call_person", new JSONObject().put("target", target));
                 }
             }
 
-            // Open any app or game: "PUBG aç", "WhatsApp uygulamasını başlat", "Brawl Stars oyununa gir"
-            if (q.matches("^.+\\b(ac|baslat|gir)\\b$")) {
+            // Open any app or game (must not swallow "ekrandaki ... aç" or "şarkı aç")
+            if (q.matches("^.+\\b(ac|baslat|gir)\\b$") && !q.contains("ekran") && !q.contains("cevir")) {
                 String app = q.replaceAll("\\b(ac|baslat|gir|uygulamayi|uygulamasini|uygulamasina|oyunu|oyununu|oyununa|oyuna|lutfen)\\b", "")
                         .replaceAll("['’](i|yi|yu|u|ni|nu|a|e|ya|ye|na|ne)$", "")
                         .trim();
@@ -199,7 +288,6 @@ public final class LocalCommandEngine {
         return null;
     }
 
-    /** Maps a normalized substring back to the original Turkish-accented tokens from the raw input. */
     private static String preserveTurkishQuery(String original, String normSlice) {
         if (normSlice == null || normSlice.isEmpty()) return "";
         String[] origWords = original.trim().split("\\s+");

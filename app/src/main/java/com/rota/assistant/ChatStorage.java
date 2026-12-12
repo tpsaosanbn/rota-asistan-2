@@ -1,22 +1,29 @@
 package com.rota.assistant;
 
+import android.app.AlarmManager;
+import android.app.PendingIntent;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.List;
 import java.util.UUID;
 
-/** Manages multiple chat sessions and scheduled plans/reminders. */
+/** Manages multiple chat sessions and one-shot/daily recurring plans. */
 public final class ChatStorage {
     private static final String PREFS = "rota_data_v2";
     private static final String KEY_SESSIONS = "chat_sessions";
     private static final String KEY_ACTIVE_ID = "active_session_id";
     private static final String KEY_PLANS = "plans";
 
+    public static final String REPEAT_ONCE = "once";
+    public static final String REPEAT_DAILY = "daily";
+
     public static final class Message {
-        public final String role; // "user" or "assistant"
+        public final String role;
         public final String content;
         public final long timestamp;
         public final String badge;
@@ -46,11 +53,21 @@ public final class ChatStorage {
         public final int id;
         public final String title;
         public final long at;
+        public final String repeat; // "once" or "daily"
+        public final int hour;
+        public final int minute;
 
-        public Plan(int id, String title, long at) {
+        public Plan(int id, String title, long at, String repeat, int hour, int minute) {
             this.id = id;
             this.title = title;
             this.at = at;
+            this.repeat = repeat == null || repeat.isEmpty() ? REPEAT_ONCE : repeat;
+            this.hour = hour;
+            this.minute = minute;
+        }
+
+        public boolean isDaily() {
+            return REPEAT_DAILY.equals(repeat);
         }
     }
 
@@ -170,7 +187,7 @@ public final class ChatStorage {
                 s.updatedAt = System.currentTimeMillis();
                 if ("user".equals(msg.role) && "Yeni Sohbet".equals(s.title)) {
                     String t = msg.content.trim();
-                    s.title = t.length() > 28 ? t.substring(0, 28) + "…" : t;
+                    s.title = t.length() > 30 ? t.substring(0, 30) + "…" : t;
                 }
                 if (i > 0) {
                     all.remove(i);
@@ -186,9 +203,9 @@ public final class ChatStorage {
         Session s = new Session(UUID.randomUUID().toString(), "Yeni Sohbet", System.currentTimeMillis());
         s.messages.add(new Message(
                 "assistant",
-                "Merhaba! Ben Rota AI.\n\n• Telefonundaki tüm uygulama ve oyunları açabilirim (\"PUBG aç\", \"YouTube'da müzik ara\")\n• WhatsApp mesajı veya SMS hazırlayıp onayını alarak gönderebilirim\n• Hatırlatıcı, alarm ve zamanlayıcı kurabilirim\n• \"Hey Rota\" veya \"Uyan\" diyerek kilit ekranında bile beni çağırabilirsin!\n\nBaşlamak için yaz veya mikrofona dokun.",
+                "Rota AI 3.0 hazır.\n\n• **Ekran Farkındalığı (Gemini Tarzı):** \"Ekrandaki yazıyı çevir\", \"Ekrandaki videoyu bul\" veya \"Ekranda ne var?\"\n• **Elsiz Mod:** Sesli onay (`Evet` / `Hayır`) ile ekrana dokunmadan mesaj gönder ve yönet\n• **Sistem & Medya:** Bluetooth bağla, şarkıyı değiştir/aç, VPN başlat, duvar kağıdı yap\n• **Her Gün Hatırlatıcı:** \"Her gün 08:30'da ilaç hatırlat\" gibi tekrarlı planlar kur",
                 System.currentTimeMillis(),
-                "Rota AI 2.0"));
+                "Rota AI 3.0"));
         return s;
     }
 
@@ -199,21 +216,54 @@ public final class ChatStorage {
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.optJSONObject(i);
                 if (o == null) continue;
-                out.add(new Plan(o.optInt("id"), o.optString("title"), o.optLong("at")));
+                long at = o.optLong("at");
+                Calendar cal = Calendar.getInstance();
+                cal.setTimeInMillis(at);
+                int h = o.has("hour") ? o.optInt("hour") : cal.get(Calendar.HOUR_OF_DAY);
+                int m = o.has("minute") ? o.optInt("minute") : cal.get(Calendar.MINUTE);
+                out.add(new Plan(
+                        o.optInt("id"),
+                        o.optString("title"),
+                        at,
+                        o.optString("repeat", REPEAT_ONCE),
+                        h, m));
             }
         } catch (Exception ignored) {}
         return out;
     }
 
-    public static void addPlan(Context c, int id, String title, long at) {
+    public static void addOrUpdatePlan(Context c, Plan plan) {
         try {
             JSONArray arr = new JSONArray(prefs(c).getString(KEY_PLANS, "[]"));
-            arr.put(new JSONObject().put("id", id).put("title", title).put("at", at));
-            prefs(c).edit().putString(KEY_PLANS, arr.toString()).apply();
+            JSONArray next = new JSONArray();
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o != null && o.optInt("id") != plan.id) next.put(o);
+            }
+            next.put(new JSONObject()
+                    .put("id", plan.id)
+                    .put("title", plan.title)
+                    .put("at", plan.at)
+                    .put("repeat", plan.repeat)
+                    .put("hour", plan.hour)
+                    .put("minute", plan.minute));
+            prefs(c).edit().putString(KEY_PLANS, next.toString()).apply();
         } catch (Exception ignored) {}
     }
 
     public static void deletePlan(Context c, int id) {
+        try {
+            AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+            if (am != null) {
+                Intent intent = new Intent(c, ReminderReceiver.class);
+                PendingIntent pi = PendingIntent.getBroadcast(
+                        c, id, intent, PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+                if (pi != null) {
+                    am.cancel(pi);
+                    pi.cancel();
+                }
+            }
+        } catch (Exception ignored) {}
         try {
             JSONArray arr = new JSONArray(prefs(c).getString(KEY_PLANS, "[]"));
             JSONArray next = new JSONArray();

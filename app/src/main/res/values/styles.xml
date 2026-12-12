@@ -10,4 +10,15 @@
         <item name="android:navigationBarColor">@color/rota_bg</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
+
+    <style name="AssistOverlayTheme" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/rota_emerald</item>
+        <item name="colorSecondary">@color/rota_cyan</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.45</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">#121826</item>
+    </style>
 </resources>

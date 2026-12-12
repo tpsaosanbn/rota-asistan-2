@@ -12,7 +12,7 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
-/** Encrypts API keys with Android Keystore and stores AI/voice preferences. */
+/** Encrypts API keys with Android Keystore and stores AI, voice, hands-free, and overlay preferences. */
 public final class SecureKeyStore {
     public static final String PROVIDER_GEMINI = "gemini";
     public static final String PROVIDER_OPENAI = "openai";
@@ -27,6 +27,8 @@ public final class SecureKeyStore {
     private static final String ENTRY_CUSTOM_URL = "ai_custom_url";
     private static final String ENTRY_WAKE_ENABLED = "wake_enabled";
     private static final String ENTRY_TTS_ENABLED = "tts_enabled";
+    private static final String ENTRY_HANDS_FREE = "hands_free_enabled";
+    private static final String ENTRY_FLOATING_ORB = "floating_orb_enabled";
     private static final String ENTRY_WAKE_PHRASES = "wake_phrases";
     private static final String ALIAS = "rota_openai_key_v1";
     private static final String TRANSFORMATION = "AES/GCM/NoPadding";
@@ -142,8 +144,24 @@ public final class SecureKeyStore {
         prefs(context).edit().putBoolean(ENTRY_TTS_ENABLED, enabled).apply();
     }
 
+    public static boolean isHandsFreeEnabled(Context context) {
+        return prefs(context).getBoolean(ENTRY_HANDS_FREE, false);
+    }
+
+    public static void setHandsFreeEnabled(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean(ENTRY_HANDS_FREE, enabled).apply();
+    }
+
+    public static boolean isFloatingOrbEnabled(Context context) {
+        return prefs(context).getBoolean(ENTRY_FLOATING_ORB, false);
+    }
+
+    public static void setFloatingOrbEnabled(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean(ENTRY_FLOATING_ORB, enabled).apply();
+    }
+
     public static String getCustomWakePhrases(Context context) {
-        return prefs(context).getString(ENTRY_WAKE_PHRASES, "hey rota, uyan, lan uyan, rota");
+        return prefs(context).getString(ENTRY_WAKE_PHRASES, "hey rota, rota uyan");
     }
 
     public static void setCustomWakePhrases(Context context, String phrases) {

@@ -1,18 +1,31 @@
 package com.rota.assistant;
 
+import android.Manifest;
+import android.app.WallpaperManager;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.AlarmClock;
 import android.provider.MediaStore;
 import android.provider.Settings;
+import android.view.KeyEvent;
+import java.io.InputStream;
 import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -23,7 +36,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/** Launches all installed apps & games, performs in-app deep searches, and device controls. */
+/** Launches apps & games, performs in-app searches, media/Bluetooth/VPN controls, and wallpaper updates. */
 public final class AppLauncherHelper {
     public static final class AppEntry {
         public final String label;
@@ -63,6 +76,11 @@ public final class AppLauncherHelper {
         ALIASES.put("clock", new String[]{"saat", "alarm", "clock"});
         ALIASES.put("gallery", new String[]{"galeri", "fotograflar", "photos"});
     }
+
+    private static final String[] KNOWN_VPN_KEYWORDS = {
+            "vpn", "warp", "1.1.1.1", "proton", "nord", "expressvpn", "windscribe",
+            "surfshark", "mullvad", "psiphon", "wireguard", "openvpn", "tunnelbear", "adguard"
+    };
 
     private AppLauncherHelper() {}
 
@@ -121,7 +139,6 @@ public final class AppLauncherHelper {
         String q = normalize(rawName);
         if (q.isEmpty()) return null;
 
-        // Expand known Turkish aliases
         String expanded = q;
         for (Map.Entry<String, String[]> entry : ALIASES.entrySet()) {
             for (String alias : entry.getValue()) {
@@ -148,7 +165,6 @@ public final class AppLauncherHelper {
             }
         }
 
-        // Fallback scanning all installed applications
         for (ApplicationInfo ai : pm.getInstalledApplications(0)) {
             CharSequence lcs = pm.getApplicationLabel(ai);
             if (lcs == null) continue;
@@ -232,7 +248,6 @@ public final class AppLauncherHelper {
                 context.startActivity(i);
                 return true;
             }
-            // Fallback: open the requested app, then if AccessibilityService is enabled, type & search!
             String opened = openApp(context, rawApp);
             if (opened != null) {
                 RotaAccessibilityService svc = RotaAccessibilityService.getInstance();
@@ -243,6 +258,187 @@ public final class AppLauncherHelper {
             }
         } catch (Exception ignored) {}
         return false;
+    }
+
+    public static String controlMedia(Context context, String command) {
+        AudioManager am = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return "Medya servisine ulaşılamadı.";
+        int keyCode;
+        String label;
+        switch (command) {
+            case "next":
+                keyCode = KeyEvent.KEYCODE_MEDIA_NEXT;
+                label = "Sonraki şarkıya geçildi.";
+                break;
+            case "previous":
+                keyCode = KeyEvent.KEYCODE_MEDIA_PREVIOUS;
+                label = "Önceki şarkıya geçildi.";
+                break;
+            case "pause":
+                keyCode = KeyEvent.KEYCODE_MEDIA_PAUSE;
+                label = "Müzik duraklatıldı.";
+                break;
+            case "play":
+                keyCode = KeyEvent.KEYCODE_MEDIA_PLAY;
+                label = "Müzik oynatılıyor.";
+                break;
+            default:
+                keyCode = KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
+                label = "Oynatma durumu değiştirildi.";
+                break;
+        }
+        am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, keyCode));
+        am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, keyCode));
+        return label;
+    }
+
+    public static String playSong(Context context, String query) {
+        if (query == null || query.trim().isEmpty()) {
+            return controlMedia(context, "play");
+        }
+        String q = query.trim();
+        // Try Spotify search & play or YouTube Music / generic media play from search
+        try {
+            Intent media = new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH);
+            media.putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*");
+            media.putExtra(android.app.SearchManager.QUERY, q);
+            media.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(media);
+            return "\"" + q + "\" oynatılıyor.";
+        } catch (Exception ignored) {}
+
+        // Fallback to Spotify search
+        if (openApp(context, "Spotify") != null) {
+            searchInApp(context, "spotify", q);
+            return "Spotify'da \"" + q + "\" açılıyor.";
+        }
+        searchInApp(context, "youtube", q);
+        return "YouTube'da \"" + q + "\" açılıyor.";
+    }
+
+    public static String connectBluetooth(Context context, String deviceHint) {
+        StringBuilder pairedInfo = new StringBuilder();
+        try {
+            boolean canRead = Build.VERSION.SDK_INT < 31
+                    || context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
+            BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+            if (adapter != null && canRead) {
+                for (BluetoothDevice d : adapter.getBondedDevices()) {
+                    String name = d.getName();
+                    if (name != null && !name.isEmpty()) {
+                        if (pairedInfo.length() > 0) pairedInfo.append(", ");
+                        pairedInfo.append(name);
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        openBluetoothSettings(context);
+        RotaAccessibilityService svc = RotaAccessibilityService.getInstance();
+        if (svc != null) {
+            svc.scheduleBluetoothAutoConnect(deviceHint);
+            return "Bluetooth ekranı açıldı" + (deviceHint != null && !deviceHint.isEmpty()
+                    ? ", \"" + deviceHint + "\" cihazına bağlanmaya çalışıyorum."
+                    : ", bağlantı başlatılıyor.");
+        }
+        String extra = pairedInfo.length() > 0 ? "\nEşleşmiş cihazlar: " + pairedInfo : "";
+        return "Bluetooth ayarları açıldı. Dokunarak bağlanabilirsin (otomatik bağlanma için Erişilebilirlik iznini açabilirsin)." + extra;
+    }
+
+    public static String launchAndStartVpn(Context context, String vpnHint) {
+        List<AppEntry> apps = listLaunchableApps(context);
+        AppEntry target = null;
+        String hint = normalize(vpnHint);
+
+        if (!hint.isEmpty()) {
+            target = findBestMatch(apps, hint);
+        }
+        if (target == null) {
+            for (AppEntry e : apps) {
+                String combined = normalize(e.label + " " + e.packageName);
+                for (String kw : KNOWN_VPN_KEYWORDS) {
+                    if (combined.contains(kw)) {
+                        target = e;
+                        break;
+                    }
+                }
+                if (target != null) break;
+            }
+        }
+
+        if (target != null) {
+            Intent launch = context.getPackageManager().getLaunchIntentForPackage(target.packageName);
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(launch);
+                RotaAccessibilityService svc = RotaAccessibilityService.getInstance();
+                if (svc != null) {
+                    svc.scheduleVpnAutoConnect();
+                    return target.label + " açılıyor ve VPN bağlantısı başlatılıyor.";
+                }
+                return target.label + " açıldı. Otomatik Bağlan dokunuşu için Erişilebilirlik iznini açabilirsin.";
+            }
+        }
+
+        openSystemScreen(context, Settings.ACTION_VPN_SETTINGS);
+        return "Yüklü özel VPN uygulaması bulunamadı; Android VPN ayarları açıldı.";
+    }
+
+    public static boolean setWallpaperFromBitmap(Context context, Bitmap bmp, boolean home, boolean lock) {
+        if (bmp == null) return false;
+        try {
+            WallpaperManager wm = WallpaperManager.getInstance(context);
+            if (Build.VERSION.SDK_INT >= 24) {
+                int flags = 0;
+                if (home) flags |= WallpaperManager.FLAG_SYSTEM;
+                if (lock) flags |= WallpaperManager.FLAG_LOCK;
+                if (flags == 0) flags = WallpaperManager.FLAG_SYSTEM | WallpaperManager.FLAG_LOCK;
+                wm.setBitmap(bmp, null, true, flags);
+            } else {
+                wm.setBitmap(bmp);
+            }
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public static boolean setWallpaperFromUri(Context context, Uri uri, boolean home, boolean lock) {
+        try (InputStream is = context.getContentResolver().openInputStream(uri)) {
+            Bitmap bmp = BitmapFactory.decodeStream(is);
+            return setWallpaperFromBitmap(context, bmp, home, lock);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public static Bitmap generateThemeWallpaper(String theme) {
+        String q = normalize(theme);
+        int c1 = 0xFF070B12, c2 = 0xFF10B981, c3 = 0xFF0EA5E9;
+        if (q.contains("kirmizi") || q.contains("ates") || q.contains("red")) {
+            c1 = 0xFF14070B; c2 = 0xFFEF4444; c3 = 0xFFF97316;
+        } else if (q.contains("mor") || q.contains("uzay") || q.contains("galaksi") || q.contains("neon")) {
+            c1 = 0xFF090514; c2 = 0xFF8B5CF6; c3 = 0xFFEC4899;
+        } else if (q.contains("mavi") || q.contains("okyanus") || q.contains("gece")) {
+            c1 = 0xFF040D1A; c2 = 0xFF2563EB; c3 = 0xFF06B6D4;
+        } else if (q.contains("altin") || q.contains("sari") || q.contains("gunes")) {
+            c1 = 0xFF141006; c2 = 0xFFF59E0B; c3 = 0xFFFDE047;
+        }
+        int w = 1080, h = 2400;
+        Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bmp);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setShader(new LinearGradient(0, 0, w, h, new int[]{c1, c2, c3, c1}, new float[]{0f, 0.38f, 0.68f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, w, h, p);
+
+        Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
+        glow.setColor(c3);
+        glow.setAlpha(45);
+        canvas.drawCircle(w * 0.72f, h * 0.28f, 420f, glow);
+        glow.setColor(c2);
+        glow.setAlpha(55);
+        canvas.drawCircle(w * 0.25f, h * 0.65f, 480f, glow);
+        return bmp;
     }
 
     public static String setTorch(Context context, boolean on) {

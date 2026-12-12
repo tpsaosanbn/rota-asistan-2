@@ -1,16 +1,14 @@
 package com.rota.assistant;
 
 import android.Manifest;
-import android.app.AlarmManager;
-import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.os.Build;
+import java.util.Calendar;
 import java.util.List;
 
-/** Resumes WakeWordService and restores scheduled reminders after device reboot. */
+/** Resumes optional services and restores one-shot/daily reminders after reboot. */
 public final class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -18,27 +16,29 @@ public final class BootReceiver extends BroadcastReceiver {
                 && context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             WakeWordService.startService(context);
         }
-
-        // Reschedule future reminders
-        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        if (am == null) return;
-        if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) return;
+        if (SecureKeyStore.isFloatingOrbEnabled(context)) {
+            FloatingOrbService.startService(context);
+        }
 
         long now = System.currentTimeMillis();
         List<ChatStorage.Plan> plans = ChatStorage.loadPlans(context);
         for (ChatStorage.Plan p : plans) {
-            if (p.at <= now + 5000) continue;
-            Intent i = new Intent(context, ReminderReceiver.class)
-                    .putExtra("title", p.title)
-                    .putExtra("plan_id", p.id);
-            PendingIntent pi = PendingIntent.getBroadcast(
-                    context,
-                    p.id,
-                    i,
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            try {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, p.at, pi);
-            } catch (Exception ignored) {}
+            if (p.isDaily() && p.at <= now + 5000) {
+                Calendar cal = Calendar.getInstance();
+                cal.set(Calendar.HOUR_OF_DAY, p.hour);
+                cal.set(Calendar.MINUTE, p.minute);
+                cal.set(Calendar.SECOND, 0);
+                cal.set(Calendar.MILLISECOND, 0);
+                if (cal.getTimeInMillis() <= now + 5000) {
+                    cal.add(Calendar.DAY_OF_YEAR, 1);
+                }
+                ChatStorage.Plan rolled = new ChatStorage.Plan(
+                        p.id, p.title, cal.getTimeInMillis(), ChatStorage.REPEAT_DAILY, p.hour, p.minute);
+                ChatStorage.addOrUpdatePlan(context, rolled);
+                ReminderReceiver.scheduleExactPlanAlarm(context, rolled);
+            } else if (p.at > now + 5000) {
+                ReminderReceiver.scheduleExactPlanAlarm(context, p);
+            }
         }
     }
 }
