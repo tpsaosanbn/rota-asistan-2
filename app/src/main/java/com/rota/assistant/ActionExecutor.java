@@ -41,15 +41,63 @@ public final class ActionExecutor {
     }
 
     private final Host host;
+    private final AgentTaskRunner agentRunner;
     public String pendingAction = "";
     public String pendingTarget = "";
     public String pendingBody = "";
     public String pendingStage = "";
     public String pendingRepeat = ChatStorage.REPEAT_ONCE;
+    public String awaitingPlanTopic = "";
     public Bitmap pendingWallpaperBmp = null;
 
     public ActionExecutor(Host host) {
         this.host = host;
+        this.agentRunner = new AgentTaskRunner(
+                host.getActivity(), new OnlineAiClient(host.getActivity()));
+    }
+
+    public boolean isAwaitingPlanTime() {
+        return !awaitingPlanTopic.isEmpty();
+    }
+
+    public boolean tryHandleAwaitingPlanTime(String userText) {
+        if (awaitingPlanTopic.isEmpty()) return false;
+        String topic = awaitingPlanTopic;
+        String q = AppLauncherHelper.normalize(userText);
+        if (q.contains("iptal") || q.contains("vazgec") || q.equals("hayir")) {
+            awaitingPlanTopic = "";
+            host.onAssistantReply("Tamam, plan eklenmedi.", "Planlarım", false);
+            return true;
+        }
+        String repeat = q.contains("her gun") ? ChatStorage.REPEAT_DAILY : ChatStorage.REPEAT_ONCE;
+        java.util.regex.Matcher hm = java.util.regex.Pattern.compile("(\\d{1,2})[:.](\\d{2})").matcher(q);
+        if (hm.find()) {
+            awaitingPlanTopic = "";
+            int h = Math.min(23, Integer.parseInt(hm.group(1)));
+            int m = Math.min(59, Integer.parseInt(hm.group(2)));
+            Calendar cal = Calendar.getInstance();
+            cal.set(Calendar.HOUR_OF_DAY, h);
+            cal.set(Calendar.MINUTE, m);
+            cal.set(Calendar.SECOND, 0);
+            cal.set(Calendar.MILLISECOND, 0);
+            if (cal.getTimeInMillis() <= System.currentTimeMillis() + 5000) {
+                cal.add(Calendar.DAY_OF_YEAR, 1);
+            }
+            String iso = java.time.ZonedDateTime.ofInstant(cal.toInstant(), java.time.ZoneId.systemDefault())
+                    .format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME);
+            scheduleReminder(topic, iso, 0, repeat);
+            return true;
+        }
+        java.util.regex.Matcher minM = java.util.regex.Pattern.compile("(\\d+)\\s*(saat|dakika|dk)").matcher(q);
+        if (minM.find()) {
+            awaitingPlanTopic = "";
+            int n = Integer.parseInt(minM.group(1));
+            int mins = minM.group(2).startsWith("saat") ? n * 60 : n;
+            scheduleReminder(topic, "", mins, repeat);
+            return true;
+        }
+        awaitingPlanTopic = "";
+        return false;
     }
 
     public void dispatch(String action, JSONObject args, String sourceBadge) {
@@ -79,10 +127,38 @@ public final class ActionExecutor {
             }
             case "add_note": {
                 String text = args.optString("text", "").trim();
+                boolean important = args.optBoolean("important", false);
                 if (!text.isEmpty()) {
-                    ChatStorage.addNote(act, text);
+                    long remindAt = important ? (System.currentTimeMillis() + 2 * 60 * 60_000L) : 0L;
+                    ChatStorage.Note created = ChatStorage.addNote(act, text, important, remindAt);
+                    if (important && created != null) {
+                        ReminderReceiver.scheduleNoteReminder(act, created, remindAt);
+                    }
                     host.onPlansUpdated();
-                    host.onAssistantReply("Not kaydedildi: \"" + text + "\"", "Notlarım", false);
+                    host.onAssistantReply(important
+                                    ? "📌 Önemli not kaydedildi! Gün içinde yüksek sesli bildirimle hatırlatacağım: \"" + text + "\""
+                                    : "📝 Not kaydedildi: \"" + text + "\"",
+                            important ? "Önemli Not" : "Notlarım", false);
+                }
+                break;
+            }
+            case "check_or_create_plan":
+                handleCheckOrCreatePlan(args.optString("topic", ""));
+                break;
+            case "start_agent_task": {
+                String goal = args.optString("goal", "").trim();
+                if (!goal.isEmpty()) {
+                    host.onAssistantReply("Görev başlatıldı: \"" + goal + "\". Adımları ekrandan izliyorum…", "Akıllı Ajan", false);
+                    agentRunner.runGoal(goal, new AgentTaskRunner.Callback() {
+                        @Override public void onProgress(String statusText) {
+                            host.getActivity().runOnUiThread(() ->
+                                    host.onAssistantReply(statusText, "Akıllı Ajan", false));
+                        }
+                        @Override public void onFinished(String finalAnswer) {
+                            host.getActivity().runOnUiThread(() ->
+                                    host.onAssistantReply(finalAnswer, "Akıllı Ajan", false));
+                        }
+                    });
                 }
                 break;
             }
@@ -229,8 +305,55 @@ public final class ActionExecutor {
         host.onAssistantReply(MemeEngine.decorate(act, "Odak Modu başlatıldı: 25 dakikalık sayaç kuruldu.", "focus"), "Odak Rutini", false);
     }
 
+    private void handleCheckOrCreatePlan(String rawTopic) {
+        Activity act = host.getActivity();
+        String topic = AppLauncherHelper.normalize(rawTopic);
+        List<ChatStorage.Plan> plans = ChatStorage.loadPlans(act);
+        long now = System.currentTimeMillis();
+        ChatStorage.Plan match = null;
+        for (ChatStorage.Plan p : plans) {
+            if (!p.isDaily() && p.at <= now) continue;
+            String normTitle = AppLauncherHelper.normalize(p.title);
+            if (topic.isEmpty() || normTitle.contains(topic) || topic.contains(normTitle)) {
+                if (match == null || p.at < match.at) match = p;
+            }
+        }
+        String nowClock = new SimpleDateFormat("HH:mm", Locale.forLanguageTag("tr-TR")).format(new Date(now));
+        if (match != null) {
+            long diffMs = Math.max(0, match.at - now);
+            long minsTotal = diffMs / 60_000L;
+            long hrs = minsTotal / 60;
+            long mins = minsTotal % 60;
+            String rem = hrs > 0 ? hrs + " saat " + mins + " dakika" : mins + " dakika";
+            String planTime = new SimpleDateFormat("HH:mm", Locale.forLanguageTag("tr-TR")).format(new Date(match.at));
+            host.onAssistantReply(
+                    "Şu an saat " + nowClock + ". \"" + match.title + "\" planın saat " + planTime
+                            + "'de — yaklaşık **" + rem + "** kaldı!",
+                    "Plan Kontrolü", false);
+        } else {
+            String cleanTopic = rawTopic == null || rawTopic.trim().isEmpty() ? "Spor" : rawTopic.trim();
+            awaitingPlanTopic = cleanTopic;
+            host.onAssistantReply(
+                    "Şu an saat " + nowClock + ", planlarında \"" + cleanTopic + "\" için kayıtlı bir hatırlatıcı yok.\n"
+                            + "Saat kaçta ayarlayayım? (Örn: \"18:30\", \"her gün 19:00\" veya \"1 saat sonra\")",
+                    "Plan Oluştur", SecureKeyStore.isHandsFreeEnabled(act));
+        }
+    }
+
     private void handleWallpaper(String source, String theme) {
         Activity act = host.getActivity();
+        if ("live".equals(source)) {
+            Bitmap bmp = RotaAccessibilityService.getLastScreenshotBitmap();
+            if (bmp != null) {
+                RotaLiveWallpaperService.saveBackdropBitmap(act, bmp);
+            }
+            boolean ok = RotaLiveWallpaperService.openLiveWallpaperPicker(act);
+            host.onAssistantReply(ok
+                            ? "Rota Canlı Duvar Kağıdı hazırlandı! Açılan ekranda 'Duvar kağıdı ayarla'ya dokunman yeterli."
+                            : "Canlı duvar kağıdı seçici açılamadı.",
+                    "Canlı Duvar Kağıdı", false);
+            return;
+        }
         if ("screen".equals(source)) {
             Bitmap bmp = RotaAccessibilityService.getLastScreenshotBitmap();
             if (bmp == null) {

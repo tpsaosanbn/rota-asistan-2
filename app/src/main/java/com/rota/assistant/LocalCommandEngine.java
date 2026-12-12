@@ -60,11 +60,24 @@ public final class LocalCommandEngine {
                 return new ParsedCommand("respond_to_user", new JSONObject().put("message", msg));
             }
 
-            // Quick Notes: "Not al: ..." or "Not ekle ..."
+            // Plan Countdown / Smart Create: "spora gitmem ne kadar kaldı", "saat kaç spora ne kadar kaldı"
+            if (q.contains("ne kadar kaldi") || q.contains("ne kadar var")) {
+                String cleaned = q.replaceAll("\\b(saat|kac|ne|kadar|kaldi|var|gitmeme|gitmem|yapmama|icmeme|olmasina|benim|rota|hey)\\b", " ")
+                        .replaceAll("\\s+", " ").trim();
+                String topic = cleaned.isEmpty() ? "plan" : preserveTurkishQuery(trimmed, cleaned);
+                return new ParsedCommand("check_or_create_plan", new JSONObject().put("topic", topic));
+            }
+
+            // Urgent / Normal Quick Notes
+            Matcher urgentNoteM = Pattern.compile("^(?:onemli\\s+not\\s+al|sesli\\s+not\\s+al|hatirlatmali\\s+not\\s+al)\\s*[:\\-]?\\s+(.+)$").matcher(q);
+            if (urgentNoteM.find()) {
+                String noteText = preserveTurkishQuery(trimmed, urgentNoteM.group(1).trim());
+                return new ParsedCommand("add_note", new JSONObject().put("text", noteText).put("important", true));
+            }
             Matcher noteM = Pattern.compile("^(?:not\\s+al|not\\s+ekle|bunu\\s+not\\s+et)\\s*[:\\-]?\\s+(.+)$").matcher(q);
             if (noteM.find()) {
                 String noteText = preserveTurkishQuery(trimmed, noteM.group(1).trim());
-                return new ParsedCommand("add_note", new JSONObject().put("text", noteText));
+                return new ParsedCommand("add_note", new JSONObject().put("text", noteText).put("important", false));
             }
             if (q.equals("notlarim") || q.equals("notlari goster")) {
                 return new ParsedCommand("show_plans", new JSONObject());
@@ -128,8 +141,11 @@ public final class LocalCommandEngine {
                 }
             }
 
-            // Wallpaper commands
+            // Live & Static Wallpaper commands
             if (q.contains("duvar kagid")) {
+                if (q.contains("canli") || q.contains("hareketli")) {
+                    return new ParsedCommand("set_wallpaper", new JSONObject().put("source", "live"));
+                }
                 if (q.contains("ekran") || q.contains("bunu") || q.contains("sunu")) {
                     return new ParsedCommand("set_wallpaper", new JSONObject().put("source", "screen"));
                 }
@@ -140,6 +156,12 @@ public final class LocalCommandEngine {
                             .put("theme", trimmed));
                 }
                 return new ParsedCommand("set_wallpaper", new JSONObject().put("source", "gallery"));
+            }
+
+            // Multi-step cross-app Agent tasks: "TikTok'a gir ve en son kim mesaj atmış bak ve söyle"
+            if ((q.contains("gir") || q.contains("ac"))
+                    && (q.contains("bak") || q.contains("oku") || q.contains("kim") || q.contains("soyle") || q.contains("mesaj atmis"))) {
+                return new ParsedCommand("start_agent_task", new JSONObject().put("goal", trimmed));
             }
 
             // VPN launch & connect
@@ -330,8 +352,9 @@ public final class LocalCommandEngine {
                 }
             }
 
-            // Open any app or game (must not swallow "ekrandaki ... aç" or "şarkı aç")
-            if (q.matches("^.+\\b(ac|baslat|gir)\\b$") && !q.contains("ekran") && !q.contains("cevir")) {
+            // Open any app or game (must not swallow screen/translate/multi-step commands)
+            if (q.matches("^.+\\b(ac|baslat|gir)\\b$") && !q.contains("ekran") && !q.contains("cevir")
+                    && !q.contains("bak") && !q.contains("soyle") && !q.contains("oku")) {
                 String app = q.replaceAll("\\b(ac|baslat|gir|uygulamayi|uygulamasini|uygulamasina|oyunu|oyununu|oyununa|oyuna|lutfen)\\b", "")
                         .replaceAll("['’](i|yi|yu|u|ni|nu|a|e|ya|ye|na|ne)$", "")
                         .trim();

@@ -75,8 +75,8 @@ public final class OnlineAiClient {
 
                 String sysPrompt = buildSystemPrompt(localTime, installedAppsSample, screenContextText);
                 Result res = SecureKeyStore.PROVIDER_GEMINI.equals(provider)
-                        ? callGemini(key, model, sysPrompt, history, screenContextText, screenshotBase64)
-                        : callOpenAiCompatible(provider, key, model, customUrl, sysPrompt, history, screenContextText, screenshotBase64);
+                        ? callGeminiWithTools(key, model, sysPrompt, history, screenContextText, screenshotBase64, toolDefs())
+                        : callOpenAiWithTools(provider, key, model, customUrl, sysPrompt, history, screenContextText, screenshotBase64, toolDefs());
                 callback.onResult(res);
             } catch (SocketTimeoutException te) {
                 callback.onResult(new Result(
@@ -91,6 +91,54 @@ public final class OnlineAiClient {
         });
     }
 
+    public void planNextAgentStep(String goal, List<String> stepLog, String screenContextText,
+                                  String screenshotBase64, Callback callback) {
+        IO.execute(() -> {
+            try {
+                String provider = SecureKeyStore.getProvider(context);
+                String key = SecureKeyStore.readApiKey(context);
+                String model = SecureKeyStore.getModel(context);
+                String customUrl = SecureKeyStore.getCustomUrl(context);
+
+                String sys = "Sen Android UI Otomasyon Ajanısın. Kullanıcının hedefi: \"" + goal + "\".\n"
+                        + "Şimdiye kadarki adımlar:\n" + String.join("\n", stepLog) + "\n"
+                        + "Mevcut ekranı incele ve hedefe ulaşmak için TEK bir sonraki adımı seç:\n"
+                        + "- Hedef uygulamaya henüz girilmediyse: open_app(app_name)\n"
+                        + "- Ekrandaki bir butona/mesaja/sekneye basılacaksa: click_text(text)\n"
+                        + "- Arama/yazma kutusuna yazılacaksa: type_text(text)\n"
+                        + "- Aşağı/yukarı kaydırmak gerekiyorsa: scroll(direction='down'|'up')\n"
+                        + "- Geri dönülecekse: back()\n"
+                        + "- İstenen bilgi ekranda görünüyorsa veya görev tamamlandıysa: finish(answer='Kullanıcıya söylenecek net Türkçe yanıt').\n"
+                        + "Mesaj silme veya izinsiz mesaj gönderme yapma; sadece oku ve gezin.";
+
+                List<ChatStorage.Message> turn = java.util.Collections.singletonList(
+                        new ChatStorage.Message("user", "Hedef: " + goal + "\nMevcut Ekran:\n" + screenContextText,
+                                System.currentTimeMillis(), ""));
+
+                Result res = callAgentModel(provider, key, model, customUrl, sys, turn, screenshotBase64);
+                callback.onResult(res);
+            } catch (Exception e) {
+                callback.onResult(new Result("Ajan adımı başarısız: " + e.getMessage(), "", "", true));
+            }
+        });
+    }
+
+    private Result callAgentModel(String provider, String key, String model, String customUrl,
+                                  String sysPrompt, List<ChatStorage.Message> turn, String screenshotBase64) throws Exception {
+        ToolDef[] agentTools = new ToolDef[]{
+                new ToolDef("open_app", "Hedef uygulamayı aç.", new String[]{"app_name"}, new String[]{"string"}, new String[]{"Uygulama adı"}, new String[]{"app_name"}),
+                new ToolDef("click_text", "Ekrandaki görünen metne veya butona tıkla.", new String[]{"text"}, new String[]{"string"}, new String[]{"Tıklanacak öğe metni"}, new String[]{"text"}),
+                new ToolDef("type_text", "Aktif metin kutusuna yaz.", new String[]{"text"}, new String[]{"string"}, new String[]{"Yazılacak metin"}, new String[]{"text"}),
+                new ToolDef("scroll", "Ekranı kaydır.", new String[]{"direction"}, new String[]{"string"}, new String[]{"down veya up"}, new String[]{"direction"}),
+                new ToolDef("back", "Geri tuşuna bas.", new String[]{}, new String[]{}, new String[]{}, new String[]{}),
+                new ToolDef("finish", "Görev tamamlandığında kullanıcıya cevabı ver.", new String[]{"answer"}, new String[]{"string"}, new String[]{"Türkçe yanıt"}, new String[]{"answer"})
+        };
+        if (SecureKeyStore.PROVIDER_GEMINI.equals(provider)) {
+            return callGeminiWithTools(key, model, sysPrompt, turn, "", screenshotBase64, agentTools);
+        }
+        return callOpenAiWithTools(provider, key, model, customUrl, sysPrompt, turn, "", screenshotBase64, agentTools);
+    }
+
     public void testConnection(String provider, String apiKey, String model, String customUrl, Callback callback) {
         IO.execute(() -> {
             try {
@@ -99,9 +147,9 @@ public final class OnlineAiClient {
                 List<ChatStorage.Message> ping = java.util.Collections.singletonList(
                         new ChatStorage.Message("user", "Sadece 'Bağlantı başarılı' yaz.", System.currentTimeMillis(), ""));
                 Result res = SecureKeyStore.PROVIDER_GEMINI.equals(provider)
-                        ? callGemini(apiKey.trim(), useModel, "Kısa Türkçe yanıt ver.", ping, "", "")
-                        : callOpenAiCompatible(provider, apiKey.trim(), useModel, customUrl.trim(),
-                                "Kısa Türkçe yanıt ver.", ping, "", "");
+                        ? callGeminiWithTools(apiKey.trim(), useModel, "Kısa Türkçe yanıt ver.", ping, "", "", toolDefs())
+                        : callOpenAiWithTools(provider, apiKey.trim(), useModel, customUrl.trim(),
+                                "Kısa Türkçe yanıt ver.", ping, "", "", toolDefs());
                 callback.onResult(res);
             } catch (Exception e) {
                 callback.onResult(new Result("Hata: " + e.getMessage(), "", "", true));
@@ -113,28 +161,29 @@ public final class OnlineAiClient {
         boolean acc = RotaAccessibilityService.isRunning();
         boolean handsFree = SecureKeyStore.isHandsFreeEnabled(context);
         boolean humor = SecureKeyStore.isHumorEnabled(context);
-        return "Sen Rota OS 4.0'sın: Türkçe konuşan, son derece akıllı, modern Android telefon asistanı. "
+        return "Sen Rota OS 5.0'sın: Türkçe konuşan, her komutu anlayan, son derece akıllı Android asistanı. "
                 + "Şu anki yerel zaman: " + localTime + ". "
-                + "Erişilebilirlik (ekran okuma, tıklama, kaydırma, VPN/Bluetooth otomasyonu): " + (acc ? "AKTİF" : "KAPALI") + ". "
+                + "Erişilebilirlik (ekran okuma, tıklama, kaydırma, çok adımlı görev): " + (acc ? "AKTİF" : "KAPALI") + ". "
                 + "Elsiz Mod: " + (handsFree ? "AÇIK" : "KAPALI") + ". "
                 + "Kişilik Modu: " + (humor
-                    ? "MİZAH & MEME MODU AÇIK (Güncel Türk internet/Reels/X mizahına hakim, esprili, sıcak ve eğlenceli ama işi hemen halleden tarzda konuş; abartmadan ince espriler kat)."
+                    ? "MİZAH & MEME MODU AÇIK (Güncel Türk internet mizahına hakim, esprili ama işi hızla çözen tonda konuş)."
                     : "CİDDİ MOD (Kısa, profesyonel ve net Türkçe konuş).") + " "
                 + "Yüklü bazı uygulama/oyunlar: " + installedAppsSample + ". "
                 + (screenContextText != null && !screenContextText.isEmpty()
-                    ? "\nKullanıcının şu an baktığı ekrandan alınan bilgiler:\n" + screenContextText + "\n"
+                    ? "\nKullanıcının şu an baktığı ekrandan alınan bölge verileri:\n" + screenContextText + "\n"
                     : "")
                 + "Kurallar:\n"
                 + "1) Kısa, net, doğal Türkçe yanıt ver.\n"
-                + "2) Kullanıcı uygulama/oyun açmak, YouTube/Spotify/Google/Harita/Play Store'da aramak, müzik çalmak/şarkı değiştirmek, Bluetooth'a bağlanmak, VPN başlatmak, duvar kağıdı ayarlamak, hızlı not almak, odak/oyun/uyku rutini başlatmak, WhatsApp mesajı/SMS/arama yapmak, günlük veya tek seferlik hatırlatıcı/alarm/zamanlayıcı kurmak, el feneri açmak veya açık ekranda tıklama/yazma/kaydırma/video bulma/reklam atlama yapmak isterse uygun aracı (tool) çağır.\n"
-                + "3) Kullanıcı 'ekrandaki yazıyı çevir' veya 'ekranda ne var' derse, verilen ekran bilgisi veya ekran görüntüsünü kullanarak doğrudan Türkçe çeviriyi/özeti ver.\n"
-                + "4) Kullanıcı 'ekrandaki ... videoyu bul' veya 'ekrandaki ... tıkla' derse ui_automate(find_and_open, text=...) veya click_text çağır.\n"
-                + "5) 'Her gün saat HH:MM' hatırlatıcılarında repeat='daily' kullan.\n"
-                + "6) WhatsApp/SMS için alıcı ve mesaj belirgin olmalı; eksikse kısaca sor.";
+                + "2) SEÇİCİ EKRAN ÇEVİRİSİ: Kullanıcı 'ekrandaki metni çevir' dediğinde TÜM ekranı veya saat/pil/menü butonlarını/zaten Türkçe arayüzü çevirme! Ekranı tara, yalnızca yabancı dildeki asıl içerik bölgesini (gönderi, altyazı, makale, mesaj) seçip çevir ve hangi bölgede olduğunu (ör. 'Orta kısımdaki gönderi:') kısaca yaz.\n"
+                + "3) DOĞRUDAN ÇEVİRİ: Kullanıcı 'yarın eve gideceğim bunu İngilizceye çevir' gibi bir cümle verirse doğrudan çeviriyi yap ve söyle.\n"
+                + "4) ÇOK ADIMLI GÖREVLER: Kullanıcı başka bir uygulamanın içine girip bir şeye bakmanı isterse (ör. 'TikTok'a gir en son kim mesaj atmış bak ve söyle'), start_agent_task(goal=...) aracını çağır.\n"
+                + "5) PLAN SORGUSU: 'Spora gitmem ne kadar kaldı' gibi bir soru sorulursa check_or_create_plan(topic=...) aracını çağır.\n"
+                + "6) 'Her gün saat HH:MM' hatırlatıcılarında repeat='daily' kullan; 'canlı duvar kağıdı' için set_wallpaper(source='live') kullan.\n"
+                + "7) WhatsApp/SMS için alıcı ve mesaj belirgin olmalı; eksikse kısaca sor.";
     }
 
-    private Result callGemini(String key, String model, String sysPrompt, List<ChatStorage.Message> history,
-                              String screenContextText, String screenshotBase64) throws Exception {
+    private Result callGeminiWithTools(String key, String model, String sysPrompt, List<ChatStorage.Message> history,
+                                       String screenContextText, String screenshotBase64, ToolDef[] activeTools) throws Exception {
         String url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + key;
 
         JSONObject root = new JSONObject();
@@ -178,7 +227,7 @@ public final class OnlineAiClient {
         root.put("contents", contents);
 
         JSONArray decls = new JSONArray();
-        for (ToolDef td : toolDefs()) {
+        for (ToolDef td : activeTools) {
             decls.put(td.toGeminiSchema());
         }
         root.put("tools", new JSONArray().put(new JSONObject().put("functionDeclarations", decls)));
@@ -221,9 +270,9 @@ public final class OnlineAiClient {
         }
     }
 
-    private Result callOpenAiCompatible(String provider, String key, String model, String customUrl,
-                                        String sysPrompt, List<ChatStorage.Message> history,
-                                        String screenContextText, String screenshotBase64) throws Exception {
+    private Result callOpenAiWithTools(String provider, String key, String model, String customUrl,
+                                       String sysPrompt, List<ChatStorage.Message> history,
+                                       String screenContextText, String screenshotBase64, ToolDef[] activeTools) throws Exception {
         String url;
         if (SecureKeyStore.PROVIDER_GROQ.equals(provider)) {
             url = "https://api.groq.com/openai/v1/chat/completions";
@@ -262,7 +311,7 @@ public final class OnlineAiClient {
         root.put("messages", msgs);
 
         JSONArray tools = new JSONArray();
-        for (ToolDef td : toolDefs()) {
+        for (ToolDef td : activeTools) {
             tools.put(td.toOpenAiSchema());
         }
         root.put("tools", tools);
@@ -404,10 +453,22 @@ public final class OnlineAiClient {
                         new String[]{"app_name"}, new String[]{"string"},
                         new String[]{"Opsiyonel VPN uygulama adı (örn: WARP, ProtonVPN)"}, new String[]{}),
                 new ToolDef("set_wallpaper",
-                        "Duvar kağıdı ayarla: source='screen' (aktif ekran görüntüsü), 'gallery' (galeriden seç), 'theme' (renk/tema).",
+                        "Duvar kağıdı ayarla: source='screen' (aktif ekran), 'live' (canlı duvar kağıdı), 'gallery' (galeriden seç), 'theme' (renk/tema).",
                         new String[]{"source", "theme"}, new String[]{"string", "string"},
-                        new String[]{"screen, gallery veya theme", "theme ise tema açıklaması (örn: uzay mor, koyu mavi)"},
+                        new String[]{"screen, live, gallery veya theme", "theme ise tema açıklaması"},
                         new String[]{"source"}),
+                new ToolDef("check_or_create_plan",
+                        "Kullanıcının planlarında bir konu (ör. spor, ders, ilaç) için ne kadar kaldığını kontrol et; yoksa ayarlamak için sor.",
+                        new String[]{"topic"}, new String[]{"string"},
+                        new String[]{"Aranacak plan konusu"}, new String[]{"topic"}),
+                new ToolDef("start_agent_task",
+                        "Birden fazla ekran veya uygulama arası adım gerektiren görevleri (ör. TikTok'a gir en son mesaja bak ve söyle) otonom yürüt.",
+                        new String[]{"goal"}, new String[]{"string"},
+                        new String[]{"Kullanıcının tam görevi"}, new String[]{"goal"}),
+                new ToolDef("add_note",
+                        "Kullanıcının hızlı notunu kaydet; important=true ise gün içinde yüksek sesli hatırlatma kur.",
+                        new String[]{"text", "important"}, new String[]{"string", "boolean"},
+                        new String[]{"Kaydedilecek not metni", "Önemli / gün içi sesli hatırlatma mı"}, new String[]{"text"}),
                 new ToolDef("whatsapp_message",
                         "WhatsApp'tan bir kişiye mesaj hazırla (onay alınır; Elsiz Modda sesle Evet/Hayır sorulur).",
                         new String[]{"target", "message"}, new String[]{"string", "string"},
@@ -438,10 +499,6 @@ public final class OnlineAiClient {
                         "Elsiz modu aç veya kapat.",
                         new String[]{"enabled"}, new String[]{"boolean"},
                         new String[]{"true ise açar, false ise kapatır"}, new String[]{"enabled"}),
-                new ToolDef("add_note",
-                        "Kullanıcının hızlı notunu kaydet.",
-                        new String[]{"text"}, new String[]{"string"},
-                        new String[]{"Kaydedilecek not metni"}, new String[]{"text"}),
                 new ToolDef("run_routine",
                         "Hazır akıllı rutin çalıştır: focus (25 dk odak/ders), game (oyun modu), sleep (uyku/gece rutini).",
                         new String[]{"routine"}, new String[]{"string"},

@@ -1,18 +1,17 @@
-# Rota OS 4.0 (Android)
+# Rota OS 5.0 (Android)
 
-Rota OS 4.0, Android 8+ (API 26–36) için geliştirilmiş **Cyberpunk Bento AI Kokpit** arayüzlü, **Gemini tarzı ekran farkındalığına**, **çift motorlu ses tanımaya** ve **Mizah & Meme kişiliğine** sahip modern Türkçe yapay zekâ asistanıdır.
+Rota OS 5.0, Android 8+ (API 26–36) için geliştirilmiş göz yormayan **Midnight Slate** tasarımlı, otonom çok adımlı ajan (`AgentTaskRunner`), seçici ekran çevirisi ve akıllı plan/not sistemine sahip yapay zekâ asistanıdır.
 
 ## Doğrudan İndir (APK)
 
 Telefona doğrudan kurmak için sağdaki **Releases** bölümünden veya şu bağlantıdan güncel APK'yı indirin:
 - https://github.com/tpsaosanbn/rota-asistan-2/releases/latest
 
-## v4.0 Yenilikler
+## v5.0 Yenilikler
 
-- **Messenger Olmayan AI Kokpit Arayüzü**: Ana ekranda mesajlaşma baloncukları yerine **104dp animasyonlu Nöral Küre**, **Canlı HUD Çıktı Kartı** ve 2 sütunlu **Bento Grid Kontrol Paneli** bulunur; konuşma geçmişi ayrı **`💬 Geçmiş`** sekmesinde tutulur.
-- **Ses Tanıma & Yeşil Mikrofon Işığı Düzeltmesi (`VoiceInputManager`)**:
-  - Arka plan mikrofonu varsayılan olarak **kapalıdır** (`🔇 Arka Plan Mic Kapalı`); yeşil mikrofon işareti yalnızca konuşurken yanar ve biter bitmez söner.
-  - `WakeWordService` duraklatıldığında donanım mikrofonunu tamamen serbest bırakır (`AudioRecord.release()`); Android `SpeechRecognizer` hata verirse otomatik olarak gömülü çevrimdışı Türkçe **Vosk** motoruna geçer.
-- **Akıllı Rutinler, Hızlı Notlar & Çevrimdışı Hesap**: Odak Modu (25 dk), Oyun Modu, Uyku Rutini, *"Not al: ..."*, anlık matematik hesaplama, yazı tura ve reklam atlama.
-- **😎 Mizah & Meme Modu**: Üstteki düğmeden açılıp kapatılabilen güncel Türk internet/meme espri katmanı (`MemeEngine`).
-- **Ekran Farkındalığı & Elsiz Mod**: Yüzen ekran katmanı, ekran çevirisi/özeti, videoyu bulup tıklama, sesli `Evet`/`Hayır` onayı, Bluetooth, Medya, VPN, Duvar Kağıdı ve Her Gün tekrarlı hatırlatıcılar.
+- **Göz Yormayan Midnight Slate Arayüz**: Parlak neon ve sert siyah yerine yumuşak kayrak gece tonları (`#11151C`), sakin pastel aksanlar ve daha ferah kart düzeni.
+- **Seçici Akıllı Ekran Çevirisi**: *"Ekrandaki metni çevir"* komutuyla tüm ekranı veya durum çubuğunu değil, bölge bazlı tarama yaparak yalnızca yabancı dildeki asıl içerik kısmını tespit edip çevirir.
+- **Doğrudan Çeviri & Çok Adımlı Otonom Ajan (`AgentTaskRunner`)**: *"Yarın eve gideceğim bunu İngilizceye çevir"* gibi doğrudan çeviriler ve *"TikTok'a gir en son kim mesaj atmış bak ve söyle"* gibi birden fazla ekran/dokunuş gerektiren görevleri adım adım yürütür.
+- **Akıllı Plan Geri Sayımı & Otomatik Kayıt**: *"Spora gitmem ne kadar kaldı?"* sorusunda planlarda varsa kalan süreyi söyler, yoksa saatini sorup bir sonraki yanıtınızla otomatik kaydeder.
+- **Yüksek Sesli & Belirgin Önemli Notlar**: Notlar için ayrı `rota_notes_urgent_v5` alarm sesli ve titreşimli gün içi hatırlatma kanalı eklendi.
+- **Dahili Canlı Duvar Kağıdı (`RotaLiveWallpaperService`)**: Seçilen/yakalanan görseli canlı parçacık animasyonuyla duvar kağıdına uygular.

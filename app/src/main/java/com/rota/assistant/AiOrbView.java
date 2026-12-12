@@ -80,17 +80,17 @@ public final class AiOrbView extends View {
         float maxR = Math.min(cx, cy) - 4f;
         if (maxR <= 4f) return;
 
-        float pulse = (float) Math.sin(phase) * (mode == MODE_IDLE ? 0.04f : 0.10f) + voiceEnergy * 0.14f;
+        float pulse = (float) Math.sin(phase) * (mode == MODE_IDLE ? 0.03f : 0.09f) + voiceEnergy * 0.13f;
         float coreR = maxR * (0.58f + pulse);
 
-        int cStart = mode == MODE_THINKING ? 0xFF8B5CF6 : (mode == MODE_LISTENING ? 0xFF38BDF8 : 0xFF10B981);
-        int cMid = mode == MODE_SPEAKING ? 0xFF34D399 : 0xFF38BDF8;
-        int cEnd = mode == MODE_THINKING ? 0xFFEC4899 : 0xFF10B981;
+        int cStart = mode == MODE_THINKING ? 0xFF818CF8 : (mode == MODE_LISTENING ? 0xFF7DD3FC : 0xFF4FD1C5);
+        int cMid = mode == MODE_SPEAKING ? 0xFF6EE7B7 : 0xFF7DD3FC;
+        int cEnd = mode == MODE_THINKING ? 0xFFC4B5FD : 0xFF4FD1C5;
 
-        // Outer ambient halo
+        // Soft eye-friendly ambient halo
         outerGlowPaint.setColor(cStart);
-        outerGlowPaint.setAlpha(mode == MODE_IDLE ? 38 : 72);
-        canvas.drawCircle(cx, cy, maxR * (0.88f + pulse * 0.6f), outerGlowPaint);
+        outerGlowPaint.setAlpha(mode == MODE_IDLE ? 26 : 54);
+        canvas.drawCircle(cx, cy, maxR * (0.86f + pulse * 0.5f), outerGlowPaint);
 
         // Rotating gradient ring
         SweepGradient sweep = new SweepGradient(cx, cy, new int[]{cStart, cMid, cEnd, cStart}, null);

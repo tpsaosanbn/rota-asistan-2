@@ -280,11 +280,17 @@ public final class ChatStorage {
         public final String id;
         public final String text;
         public final long createdAt;
+        public final int reminderId;
+        public final boolean urgentInDay;
+        public final long nextRemindAt;
 
-        public Note(String id, String text, long createdAt) {
+        public Note(String id, String text, long createdAt, int reminderId, boolean urgentInDay, long nextRemindAt) {
             this.id = id;
             this.text = text;
             this.createdAt = createdAt;
+            this.reminderId = reminderId;
+            this.urgentInDay = urgentInDay;
+            this.nextRemindAt = nextRemindAt;
         }
     }
 
@@ -295,25 +301,54 @@ public final class ChatStorage {
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.optJSONObject(i);
                 if (o == null) continue;
-                out.add(new Note(o.optString("id"), o.optString("text"), o.optLong("at")));
+                out.add(new Note(
+                        o.optString("id"),
+                        o.optString("text"),
+                        o.optLong("at"),
+                        o.optInt("remId", 0),
+                        o.optBoolean("urgent", false),
+                        o.optLong("nextAt", 0L)));
             }
         } catch (Exception ignored) {}
         return out;
     }
 
-    public static void addNote(Context c, String text) {
-        if (text == null || text.trim().isEmpty()) return;
+    public static Note addNote(Context c, String text, boolean urgentInDay, long nextRemindAt) {
+        if (text == null || text.trim().isEmpty()) return null;
+        int remId = urgentInDay ? (600_000 + (int) (System.currentTimeMillis() & 0x3ffff)) : 0;
+        Note created = new Note(
+                UUID.randomUUID().toString(), text.trim(), System.currentTimeMillis(),
+                remId, urgentInDay, nextRemindAt);
         try {
             JSONArray arr = new JSONArray(prefs(c).getString(KEY_NOTES, "[]"));
             JSONArray next = new JSONArray();
             next.put(new JSONObject()
-                    .put("id", UUID.randomUUID().toString())
-                    .put("text", text.trim())
-                    .put("at", System.currentTimeMillis()));
+                    .put("id", created.id)
+                    .put("text", created.text)
+                    .put("at", created.createdAt)
+                    .put("remId", created.reminderId)
+                    .put("urgent", created.urgentInDay)
+                    .put("nextAt", created.nextRemindAt));
             for (int i = 0; i < Math.min(arr.length(), 40); i++) {
                 next.put(arr.get(i));
             }
             prefs(c).edit().putString(KEY_NOTES, next.toString()).apply();
+        } catch (Exception ignored) {}
+        return created;
+    }
+
+    public static void updateNoteSchedule(Context c, String noteId, boolean urgentInDay, int remId, long nextAt) {
+        try {
+            JSONArray arr = new JSONArray(prefs(c).getString(KEY_NOTES, "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o != null && noteId.equals(o.optString("id"))) {
+                    o.put("urgent", urgentInDay);
+                    o.put("remId", remId);
+                    o.put("nextAt", nextAt);
+                }
+            }
+            prefs(c).edit().putString(KEY_NOTES, arr.toString()).apply();
         } catch (Exception ignored) {}
     }
 
@@ -323,9 +358,30 @@ public final class ChatStorage {
             JSONArray next = new JSONArray();
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.optJSONObject(i);
-                if (o != null && !id.equals(o.optString("id"))) next.put(o);
+                if (o == null) continue;
+                if (id.equals(o.optString("id"))) {
+                    int remId = o.optInt("remId", 0);
+                    if (remId != 0) cancelAlarmById(c, remId);
+                    continue;
+                }
+                next.put(o);
             }
             prefs(c).edit().putString(KEY_NOTES, next.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    private static void cancelAlarmById(Context c, int id) {
+        try {
+            AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+            if (am != null) {
+                Intent intent = new Intent(c, ReminderReceiver.class);
+                PendingIntent pi = PendingIntent.getBroadcast(
+                        c, id, intent, PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+                if (pi != null) {
+                    am.cancel(pi);
+                    pi.cancel();
+                }
+            }
         } catch (Exception ignored) {}
     }
 }

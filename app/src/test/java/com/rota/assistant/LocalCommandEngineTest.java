@@ -108,4 +108,26 @@ public class LocalCommandEngineTest {
         assertEquals("ui_automate", skip.action);
         assertEquals("skip_ad", skip.args.optString("command"));
     }
+
+    @Test
+    public void parsesCountdownUrgentNotesLiveWallpaperAndAgentGoals() {
+        LocalCommandEngine.ParsedCommand cd = LocalCommandEngine.tryParse("Saat kaç spora gitmem ne kadar kaldı");
+        assertNotNull(cd);
+        assertEquals("check_or_create_plan", cd.action);
+        assertTrue(cd.args.optString("topic").toLowerCase().contains("spor"));
+
+        LocalCommandEngine.ParsedCommand un = LocalCommandEngine.tryParse("Önemli not al: yarın belgeyi götür");
+        assertNotNull(un);
+        assertEquals("add_note", un.action);
+        assertTrue(un.args.optBoolean("important"));
+
+        LocalCommandEngine.ParsedCommand lw = LocalCommandEngine.tryParse("Ekrandaki canlı duvar kağıdı benim duvar kağıdım yap");
+        assertNotNull(lw);
+        assertEquals("set_wallpaper", lw.action);
+        assertEquals("live", lw.args.optString("source"));
+
+        LocalCommandEngine.ParsedCommand ag = LocalCommandEngine.tryParse("TikTok'a gir ve en son kim mesaj atmış bak ve mesajı söyle");
+        assertNotNull(ag);
+        assertEquals("start_agent_task", ag.action);
+    }
 }

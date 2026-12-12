@@ -143,6 +143,19 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
 
+        <service
+            android:name=".RotaLiveWallpaperService"
+            android:exported="true"
+            android:label="Rota Canlı Duvar Kağıdı"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/rota_live_wallpaper" />
+        </service>
+
         <receiver
             android:name=".ReminderReceiver"
             android:exported="false" />

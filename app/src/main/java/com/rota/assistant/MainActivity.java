@@ -205,7 +205,7 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
                     @Override public void onDone(String utteranceId) {
                         mainHandler.post(() -> {
                             aiOrb.setMode(AiOrbView.MODE_IDLE);
-                            if ("confirm_yesno".equals(utteranceId)) {
+                            if ("confirm_yesno".equals(utteranceId) || "listen_next".equals(utteranceId)) {
                                 startVoiceCapture();
                             }
                         });
@@ -316,7 +316,17 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
         findViewById(R.id.btn_quick_vpn).setOnClickListener(v -> sendUserCommand("VPN'e gir ve başlat"));
         findViewById(R.id.btn_quick_bt).setOnClickListener(v -> sendUserCommand("Bluetooth'a bağlan"));
         findViewById(R.id.btn_quick_next_song).setOnClickListener(v -> sendUserCommand("Şarkıyı değiştir"));
-        findViewById(R.id.btn_quick_wallpaper).setOnClickListener(v -> sendUserCommand("Uzay mor duvar kağıdı yap"));
+        findViewById(R.id.btn_quick_wallpaper).setOnClickListener(v -> {
+            String[] opts = {"Canlı Duvar Kağıdı (Rota Aurora)", "Galeriden Fotoğraf Seç", "Sakin Gece Teması Yap"};
+            new AlertDialog.Builder(this)
+                    .setTitle("Duvar Kağıdı Seç")
+                    .setItems(opts, (d, which) -> {
+                        if (which == 0) sendUserCommand("Canlı duvar kağıdı yap");
+                        else if (which == 1) sendUserCommand("Galeriden duvar kağıdı yap");
+                        else sendUserCommand("Uzay mor duvar kağıdı yap");
+                    })
+                    .show();
+        });
         findViewById(R.id.btn_quick_torch).setOnClickListener(v -> {
             torchOn = !torchOn;
             sendUserCommand(torchOn ? "El fenerini aç" : "El fenerini kapat");
@@ -618,6 +628,11 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
 
         appendChat("user", text, "", "");
 
+        if (executor.isAwaitingPlanTime() && executor.tryHandleAwaitingPlanTime(text)) {
+            refreshAllViews();
+            return;
+        }
+
         LocalCommandEngine.ParsedCommand local = LocalCommandEngine.tryParse(text);
         if (local != null) {
             executor.dispatch(local.action, local.args, "Yerel Motor");
@@ -674,8 +689,11 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
     // ActionExecutor.Host
     @Override public Activity getActivity() { return this; }
     @Override public void onAssistantReply(String text, String badge, boolean speakAndListenNext) {
-        appendChat("assistant", text, badge, "reply");
+        appendChat("assistant", text, badge, speakAndListenNext ? "listen_next" : "reply");
         refreshHumorPill();
+        if (speakAndListenNext && (!SecureKeyStore.isTtsEnabled(this) || tts == null)) {
+            mainHandler.postDelayed(this::startVoiceCapture, 300);
+        }
     }
     @Override
     public void onRequestYesNoConfirmation(String spokenQuestion, Runnable onYes, Runnable onNo) {
@@ -753,13 +771,20 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
     }
 
     private void showAddNoteDialog() {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(dp(20), dp(12), dp(20), dp(4));
+
         EditText noteIn = new EditText(this);
         noteIn.setHint("Hızlı notun nedir?");
-        noteIn.setTextColor(0xFFF8FAFC);
-        noteIn.setHintTextColor(0xFF94A3B8);
-        LinearLayout wrap = new LinearLayout(this);
-        wrap.setPadding(dp(20), dp(12), dp(20), dp(4));
+        noteIn.setTextColor(0xFFE6EAF2);
+        noteIn.setHintTextColor(0xFF9AA5B8);
         wrap.addView(noteIn, new LinearLayout.LayoutParams(-1, -2));
+
+        CheckBox cbUrgent = new CheckBox(this);
+        cbUrgent.setText("📌 Önemli Not (Gün içinde sesli ve belirgin hatırlat)");
+        cbUrgent.setTextColor(0xFFE6EAF2);
+        wrap.addView(cbUrgent);
 
         new AlertDialog.Builder(this)
                 .setTitle("Hızlı Not Al")
@@ -768,9 +793,14 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
                 .setPositiveButton("Kaydet", (d, w) -> {
                     String txt = noteIn.getText().toString().trim();
                     if (!txt.isEmpty()) {
-                        ChatStorage.addNote(this, txt);
+                        boolean urgent = cbUrgent.isChecked();
+                        long remindAt = urgent ? (System.currentTimeMillis() + 2 * 60 * 60_000L) : 0L;
+                        ChatStorage.Note created = ChatStorage.addNote(this, txt, urgent, remindAt);
+                        if (urgent && created != null) {
+                            ReminderReceiver.scheduleNoteReminder(this, created, remindAt);
+                        }
                         renderPlansAndNotes();
-                        Toast.makeText(this, "Not kaydedildi", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, urgent ? "Önemli not sesli hatırlatmayla kaydedildi" : "Not kaydedildi", Toast.LENGTH_SHORT).show();
                     }
                 })
                 .show();
@@ -845,26 +875,48 @@ public class MainActivity extends AppCompatActivity implements ActionExecutor.Ho
                 LinearLayout card = new LinearLayout(this);
                 card.setBackgroundResource(R.drawable.bg_hud_card);
                 card.setPadding(dp(14), dp(11), dp(14), dp(11));
-                card.setOrientation(LinearLayout.HORIZONTAL);
+                card.setOrientation(LinearLayout.VERTICAL);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
                 lp.bottomMargin = dp(8);
                 card.setLayoutParams(lp);
 
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
                 TextView nt = new TextView(this);
-                nt.setText(n.text);
-                nt.setTextColor(0xFFF8FAFC);
+                nt.setText((n.urgentInDay ? "📌 " : "📝 ") + n.text);
+                nt.setTextColor(0xFFE6EAF2);
                 nt.setTextSize(13);
-                card.addView(nt, new LinearLayout.LayoutParams(0, -2, 1));
+                row.addView(nt, new LinearLayout.LayoutParams(0, -2, 1));
 
                 TextView del = new TextView(this);
                 del.setText("Sil");
-                del.setTextColor(0xFFEF4444);
+                del.setTextColor(0xFFF87171);
                 del.setPadding(dp(10), dp(4), dp(4), dp(4));
                 del.setOnClickListener(v -> {
                     ChatStorage.deleteNote(this, n.id);
                     renderPlansAndNotes();
                 });
-                card.addView(del);
+                row.addView(del);
+                card.addView(row);
+
+                TextView remToggle = new TextView(this);
+                remToggle.setText(n.urgentInDay ? "🔔 Gün İçi Yüksek Sesli Hatırlatma: AÇIK (Kapat)" : "🔕 Gün İçi Sesli Hatırlatmayı Aç");
+                remToggle.setTextColor(n.urgentInDay ? 0xFF4FD1C5 : 0xFF9AA5B8);
+                remToggle.setTextSize(11);
+                remToggle.setPadding(0, dp(6), 0, 0);
+                remToggle.setOnClickListener(v -> {
+                    if (n.urgentInDay) {
+                        ChatStorage.updateNoteSchedule(this, n.id, false, 0, 0L);
+                    } else {
+                        int remId = 600_000 + (int) (System.currentTimeMillis() & 0x3ffff);
+                        long nextAt = System.currentTimeMillis() + 2 * 60 * 60_000L;
+                        ChatStorage.updateNoteSchedule(this, n.id, true, remId, nextAt);
+                        ReminderReceiver.scheduleNoteReminder(this,
+                                new ChatStorage.Note(n.id, n.text, n.createdAt, remId, true, nextAt), nextAt);
+                    }
+                    renderPlansAndNotes();
+                });
+                card.addView(remToggle);
                 plansContainer.addView(card);
             }
         }

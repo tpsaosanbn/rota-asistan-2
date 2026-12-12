@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Rota AI</string>
-    <string name="accessibility_service_desc">Rota AI\'ın bulunduğun ekrandaki yazıları/içeriği okuyup çevirmesini, istediğin video/butonu bulup tıklamasını, yazı yazmasını, kaydırmasını ve VPN/uygulama işlemlerini yapmasını sağlar.</string>
+    <string name="app_name">Rota OS</string>
+    <string name="accessibility_service_desc">Rota OS\'un bulunduğun ekrandaki yabancı metinleri akıllıca tarayıp çevirmesini, çok adımlı görevleri (ör. uygulamada son mesaja bakma) yürütmesini ve ekran kontrolü yapmasını sağlar.</string>
+    <string name="live_wallpaper_desc">Rota OS animasyonlu canlı duvar kağıdı (seçilen veya yakalanan görsel üzerinde yumuşak parçacık efekti).</string>
 </resources>

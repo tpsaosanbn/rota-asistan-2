@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;
 import android.graphics.Bitmap;
 import android.graphics.Path;
+import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -89,7 +90,7 @@ public final class RotaAccessibilityService extends AccessibilityService {
         if (instance == this) instance = null;
     }
 
-    /** Captures a structured snapshot of all visible text and clickable nodes on the current foreground screen. */
+    /** Captures a spatially zoned snapshot (Üst/Orta/Alt) filtering out tiny system-bar noise. */
     public String captureScreenContextNow() {
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null) return lastScreenContextText;
@@ -97,25 +98,26 @@ public final class RotaAccessibilityService extends AccessibilityService {
         if (pkg.equals(getPackageName())) return lastScreenContextText;
 
         lastCapturedPackage = pkg;
+        int screenH = getResources().getDisplayMetrics().heightPixels;
         Set<String> texts = new LinkedHashSet<>();
         Set<String> clickables = new LinkedHashSet<>();
-        collectScreenNodes(root, texts, clickables);
+        collectScreenNodes(root, screenH, texts, clickables);
 
         StringBuilder sb = new StringBuilder();
         sb.append("Aktif Uygulama: ").append(pkg).append("\n");
         if (!texts.isEmpty()) {
-            sb.append("Ekrandaki Yazılar:\n");
+            sb.append("Ekrandaki İçerik (Bölgelere Göre):\n");
             int count = 0;
             for (String t : texts) {
-                if (count++ >= 45) break;
+                if (count++ >= 48) break;
                 sb.append("- ").append(t).append("\n");
             }
         }
         if (!clickables.isEmpty()) {
-            sb.append("Tıklanabilir Öğeler:\n");
+            sb.append("Tıklanabilir Buton/Öğe:\n");
             int count = 0;
             for (String c : clickables) {
-                if (count++ >= 25) break;
+                if (count++ >= 28) break;
                 sb.append("• ").append(c).append("\n");
             }
         }
@@ -169,24 +171,36 @@ public final class RotaAccessibilityService extends AccessibilityService {
         return Bitmap.createScaledBitmap(src, Math.round(w * ratio), Math.round(h * ratio), true);
     }
 
-    private void collectScreenNodes(AccessibilityNodeInfo node, Set<String> texts, Set<String> clickables) {
+    private void collectScreenNodes(AccessibilityNodeInfo node, int screenH, Set<String> texts, Set<String> clickables) {
         if (node == null || !node.isVisibleToUser()) return;
+        Rect rect = new Rect();
+        node.getBoundsInScreen(rect);
+        // Ignore status bar top noise (< 4% height)
+        if (rect.bottom < screenH * 0.04f) return;
+
         CharSequence t = node.getText();
         CharSequence d = node.getContentDescription();
         String label = t != null && !t.toString().trim().isEmpty()
                 ? t.toString().trim()
                 : (d != null ? d.toString().trim() : "");
 
-        if (!label.isEmpty() && label.length() <= 220) {
+        if (!label.isEmpty() && label.length() <= 260 && !isUiNoise(label)) {
+            String zone = rect.centerY() < screenH * 0.28f ? "[Üst] "
+                    : (rect.centerY() > screenH * 0.74f ? "[Alt] " : "[Orta] ");
             if (node.isClickable()) {
-                clickables.add(label);
+                clickables.add(zone + label);
             } else {
-                texts.add(label);
+                texts.add(zone + label);
             }
         }
         for (int i = 0; i < node.getChildCount(); i++) {
-            collectScreenNodes(node.getChild(i), texts, clickables);
+            collectScreenNodes(node.getChild(i), screenH, texts, clickables);
         }
+    }
+
+    private boolean isUiNoise(String label) {
+        if (label.length() <= 1) return true;
+        return label.matches("^\\d{1,2}:\\d{2}$") || label.matches("^%\\d{1,3}|\\d{1,3}%$");
     }
 
     public boolean clickByText(String query) {

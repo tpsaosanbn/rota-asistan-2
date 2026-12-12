@@ -8,7 +8,7 @@ import android.content.pm.PackageManager;
 import java.util.Calendar;
 import java.util.List;
 
-/** Resumes optional services and restores one-shot/daily reminders after reboot. */
+/** Resumes optional services and restores one-shot/daily plans & urgent note alarms after reboot. */
 public final class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -38,6 +38,12 @@ public final class BootReceiver extends BroadcastReceiver {
                 ReminderReceiver.scheduleExactPlanAlarm(context, rolled);
             } else if (p.at > now + 5000) {
                 ReminderReceiver.scheduleExactPlanAlarm(context, p);
+            }
+        }
+
+        for (ChatStorage.Note n : ChatStorage.loadNotes(context)) {
+            if (n.urgentInDay && n.reminderId != 0 && n.nextRemindAt > now + 5000) {
+                ReminderReceiver.scheduleNoteReminder(context, n, n.nextRemindAt);
             }
         }
     }

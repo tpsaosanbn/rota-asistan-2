@@ -1,18 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="rota_bg">#05050A</color>
-    <color name="rota_surface">#0B0E17</color>
-    <color name="rota_card">#101524</color>
-    <color name="rota_card_elevated">#161D30</color>
-    <color name="rota_stroke">#222D47</color>
-    <color name="rota_emerald">#10B981</color>
-    <color name="rota_emerald_dark">#059669</color>
-    <color name="rota_cyan">#06B6D4</color>
-    <color name="rota_indigo">#6366F1</color>
-    <color name="rota_violet">#A855F7</color>
-    <color name="rota_text_primary">#F8FAFC</color>
-    <color name="rota_text_secondary">#94A3B8</color>
-    <color name="rota_online">#22C55E</color>
-    <color name="rota_offline">#F59E0B</color>
-    <color name="rota_danger">#EF4444</color>
+    <!-- Eye-Friendly Calm Midnight Slate & Soft Sage-Teal Palette -->
+    <color name="rota_bg">#11151C</color>
+    <color name="rota_surface">#161B24</color>
+    <color name="rota_card">#1C222E</color>
+    <color name="rota_card_elevated">#232B3A</color>
+    <color name="rota_stroke">#2B3548</color>
+    <color name="rota_emerald">#4FD1C5</color>
+    <color name="rota_emerald_dark">#38B2AC</color>
+    <color name="rota_cyan">#7DD3FC</color>
+    <color name="rota_indigo">#818CF8</color>
+    <color name="rota_violet">#C4B5FD</color>
+    <color name="rota_text_primary">#E6EAF2</color>
+    <color name="rota_text_secondary">#9AA5B8</color>
+    <color name="rota_online">#4ADE80</color>
+    <color name="rota_offline">#FBBF24</color>
+    <color name="rota_danger">#F87171</color>
 </resources>

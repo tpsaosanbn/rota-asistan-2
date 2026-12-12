@@ -63,7 +63,30 @@ public class AssistOverlayActivity extends AppCompatActivity implements ActionEx
         bindViews();
         updateScreenBadge();
 
-        if (getIntent() != null && getIntent().getBooleanExtra(WakeWordService.EXTRA_WAKE_TRIGGERED, false)) {
+        if (getIntent() != null) {
+            handleOverlayExtras(getIntent());
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null) handleOverlayExtras(intent);
+    }
+
+    private void handleOverlayExtras(Intent intent) {
+        if (intent.hasExtra("agent_result")) {
+            String res = intent.getStringExtra("agent_result");
+            intent.removeExtra("agent_result");
+            if (res != null && !res.isEmpty()) {
+                txtResponse.setText(res);
+                speak(res, "reply");
+            }
+            return;
+        }
+        if (intent.getBooleanExtra(WakeWordService.EXTRA_WAKE_TRIGGERED, false)) {
+            intent.removeExtra(WakeWordService.EXTRA_WAKE_TRIGGERED);
             handler.postDelayed(this::startVoiceCapture, 250);
         }
     }
@@ -178,7 +201,7 @@ public class AssistOverlayActivity extends AppCompatActivity implements ActionEx
                 tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                     @Override public void onStart(String utteranceId) {}
                     @Override public void onDone(String utteranceId) {
-                        if ("confirm_yesno".equals(utteranceId)) {
+                        if ("confirm_yesno".equals(utteranceId) || "listen_next".equals(utteranceId)) {
                             handler.post(() -> startVoiceCapture());
                         }
                     }
@@ -214,6 +237,10 @@ public class AssistOverlayActivity extends AppCompatActivity implements ActionEx
             }
             pendingYesAction = null;
             pendingNoAction = null;
+            return;
+        }
+
+        if (executor.isAwaitingPlanTime() && executor.tryHandleAwaitingPlanTime(text)) {
             return;
         }
 
@@ -277,7 +304,10 @@ public class AssistOverlayActivity extends AppCompatActivity implements ActionEx
         txtResponse.setText(text);
         ChatStorage.Session session = ChatStorage.getOrCreateActiveSession(this);
         ChatStorage.appendMessage(this, session.id, new ChatStorage.Message("assistant", text, System.currentTimeMillis(), badge));
-        speak(text, "reply");
+        speak(text, speakAndListenNext ? "listen_next" : "reply");
+        if (speakAndListenNext && (!SecureKeyStore.isTtsEnabled(this) || tts == null)) {
+            handler.postDelayed(this::startVoiceCapture, 300);
+        }
     }
 
     @Override
